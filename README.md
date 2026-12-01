@@ -1,38 +1,29 @@
 # laravel-rust-event-sourcing
 
 [![CI](https://github.com/n7olkachev/laravel-rust-event-sourcing/actions/workflows/ci.yml/badge.svg)](https://github.com/n7olkachev/laravel-rust-event-sourcing/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Laravel for Rust](https://img.shields.io/badge/Laravel%20for%20Rust-0.1-FF4433.svg)](https://laravel.com/rust)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1C1B18.svg)](LICENSE)
+[![Laravel for Rust](https://img.shields.io/badge/Laravel%20for%20Rust-0.1-F53003.svg)](https://laravel.com/rust)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/banner-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/art/banner-light.png" />
+    <img alt="laravel-rust-event-sourcing — Event sourcing and CQRS for Laravel for Rust" src="docs/art/banner-dark.png" width="100%" />
+  </picture>
+</p>
 
 Event sourcing and CQRS for [Laravel for Rust](https://laravel.com/rust) — pure deterministic aggregate roots, append-only SQL & in-memory event stores, transactional / synchronous / queued projections, side-effecting reactors & sagas, snapshots, schema upcasting, deterministic state replay, and Artisan CLI tooling.
 
+> **Interactive Playground:** Open [`docs/index.html`](docs/index.html) locally to explore live event appends, time-travel version scrubbing, auto-snapshots, and replay isolation in your browser.
+
+## Architecture
+
 <p align="center">
-  <a href="docs/index.html">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png" />
-      <img alt="laravel-rust-event-sourcing showcase" src="docs/screenshots/hero-dark.png" width="100%" />
-    </picture>
-  </a>
-</p>
-
-> **Interactive Showcase:** Open [`docs/index.html`](docs/index.html) locally (or via GitHub Pages) to play with the live event store, time-travel version scrubber, auto-snapshots, and replay simulator.
-
-## Visual Tour
-
-### Idiomatic Rust & Laravel API
-<p align="center">
-  <img alt="Code examples for aggregates, projectors, reactors, upcasting, and testing" src="docs/screenshots/examples.png" width="100%" />
-</p>
-
-### Interactive Event Store, Snapshots & Time-Travel Replay
-<p align="center">
-  <img alt="Interactive event store and time-travel replay simulator" src="docs/screenshots/playground.png" width="100%" />
-</p>
-
-### Built-In Artisan Console Commands
-<p align="center">
-  <img alt="Artisan CLI commands output" src="docs/screenshots/cli.png" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/art/architecture-light.png" />
+    <img alt="Commit lifecycle and transactional boundaries" src="docs/art/architecture-dark.png" width="100%" />
+  </picture>
 </p>
 
 ## Highlights
@@ -379,6 +370,14 @@ fn cannot_overdraw_account() {
 For full async pipelines (projectors, reactors, upcasters, snapshots, replays) without a database, use `TestHarness::builder()`.
 
 ## Artisan Console Commands
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/cli-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/art/cli-light.png" />
+    <img alt="Artisan console event-sourcing:status and replay output" src="docs/art/cli-dark.png" width="100%" />
+  </picture>
+</p>
 
 Registered automatically by `EventSourcingServiceProvider`:
 
