@@ -3,1757 +3,1300 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>laravel-rust-event-sourcing — Event Sourcing &amp; CQRS for Laravel for Rust</title>
+  <title>laravel-rust-event-sourcing — Event sourcing for Laravel Rust</title>
   <link rel="preconnect" href="https://fonts.bunny.net" />
-  <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600,700|ibm-plex-mono:400,500,600|dm-serif-display:400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.bunny.net/css?family=inter:400,500,600|ibm-plex-mono:400,500&display=swap" rel="stylesheet" />
   <style>
     /* =========================================================================
-       Laravel for Rust Design System Tokens (Obsidian Dark + Warm Paper Light)
+       Modern laravel.com / laravel.com/rust Minimal Design System
        ========================================================================= */
     :root {
-      --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      --font-serif: 'DM Serif Display', ui-serif, Georgia, serif;
-      --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-      --laravel-red: #FF4433;
-      --laravel-red-hover: #FF5B4C;
-      --laravel-red-soft: rgba(255, 68, 51, 0.12);
-      --laravel-red-border: rgba(255, 68, 51, 0.30);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
 
       --bg: #0A0A0A;
-      --bg-subtle: #0F0F11;
-      --surface: #121214;
-      --surface-raised: #18181B;
-      --surface-code: #0D0D0F;
-      --border: rgba(255, 255, 255, 0.085);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --grid-line: rgba(255, 255, 255, 0.065);
-      --crosshair: rgba(255, 255, 255, 0.28);
+      --bg-elevated: #0F0F0F;
+      --bg-code: #0D0D0D;
+      --bg-code-head: #121212;
+      --line: rgba(255, 255, 255, 0.10);
+      --line-subtle: rgba(255, 255, 255, 0.065);
+      --line-strong: rgba(255, 255, 255, 0.22);
 
-      --fg: #F5F5F4;
-      --fg-secondary: #A1A1AA;
-      --fg-muted: #71717A;
+      --fg: #EEEEEC;
+      --fg-muted: #9A9A96;
+      --fg-faint: #666663;
 
-      --ok: #34D399;
-      --ok-soft: rgba(52, 211, 153, 0.12);
-      --ok-border: rgba(52, 211, 153, 0.28);
-      --warn: #FBBF24;
-      --warn-soft: rgba(251, 191, 36, 0.12);
-      --warn-border: rgba(251, 191, 36, 0.28);
-      --info: #60A5FA;
-      --info-soft: rgba(96, 165, 250, 0.12);
-      --info-border: rgba(96, 165, 250, 0.28);
-      --violet: #A78BFA;
-      --violet-soft: rgba(167, 139, 250, 0.12);
-      --violet-border: rgba(167, 139, 250, 0.28);
+      --btn-bg: #F5F5F4;
+      --btn-fg: #0A0A0A;
+      --btn-hover: #FFFFFF;
 
-      /* Syntax tokens */
-      --syn-kw: #FF7B72;
-      --syn-ty: #FFA657;
-      --syn-fn: #D2A8FF;
-      --syn-str: #A5D6FF;
-      --syn-num: #79C0FF;
-      --syn-mac: #FF4433;
-      --syn-attr: #FBBF24;
-      --syn-cm: #6E7681;
-      --syn-plain: #E6EDF3;
+      --accent: #F53003;
+      --ok: #5EC28A;
+      --warn: #D9A14A;
+      --err: #E85D4A;
 
-      --shadow-card: 0 1px 0 rgba(255,255,255,0.03) inset, 0 24px 48px -24px rgba(0,0,0,0.7);
-      --hatch: repeating-linear-gradient(
-        -45deg,
-        transparent,
-        transparent 6px,
-        rgba(255, 255, 255, 0.035) 6px,
-        rgba(255, 255, 255, 0.035) 7px
-      );
+      /* Restrained monochrome-first syntax palette (matches laravel.com/rust) */
+      --code-text: #E5E5E3;
+      --code-muted: #787875;
+      --code-str: #B8B8B4;
+      --code-num: #D4D4D0;
+      --code-gutter: #4A4A48;
+      --code-accent: #F53003;
     }
 
     :root[data-theme="light"] {
-      --laravel-red: #F53003;
-      --laravel-red-hover: #DC2600;
-      --laravel-red-soft: rgba(245, 48, 3, 0.08);
-      --laravel-red-border: rgba(245, 48, 3, 0.24);
+      --bg: #FFFFFF;
+      --bg-elevated: #FAFAFA;
+      --bg-code: #FAFAFA;
+      --bg-code-head: #F4F4F3;
+      --line: rgba(24, 24, 21, 0.11);
+      --line-subtle: rgba(24, 24, 21, 0.065);
+      --line-strong: rgba(24, 24, 21, 0.24);
 
-      --bg: #FDFDFC;
-      --bg-subtle: #F7F7F5;
-      --surface: #FFFFFF;
-      --surface-raised: #F4F4F2;
-      --surface-code: #111113;
-      --border: #E7E5E4;
-      --border-strong: #D6D3D1;
-      --grid-line: rgba(27, 27, 24, 0.075);
-      --crosshair: rgba(27, 27, 24, 0.30);
+      --fg: #1C1B18;
+      --fg-muted: #666560;
+      --fg-faint: #8C8B85;
 
-      --fg: #1B1B18;
-      --fg-secondary: #57534E;
-      --fg-muted: #78716C;
+      --btn-bg: #1C1B18;
+      --btn-fg: #FFFFFF;
+      --btn-hover: #000000;
 
-      --ok: #059669;
-      --ok-soft: rgba(5, 150, 105, 0.09);
-      --ok-border: rgba(5, 150, 105, 0.25);
+      --accent: #F53003;
+      --ok: #15803D;
       --warn: #B45309;
-      --warn-soft: rgba(180, 83, 9, 0.09);
-      --warn-border: rgba(180, 83, 9, 0.25);
-      --info: #2563EB;
-      --info-soft: rgba(37, 99, 235, 0.09);
-      --info-border: rgba(37, 99, 235, 0.25);
-      --violet: #7C3AED;
-      --violet-soft: rgba(124, 58, 237, 0.09);
-      --violet-border: rgba(124, 58, 237, 0.25);
+      --err: #DC2626;
 
-      --shadow-card: 0 1px 2px rgba(27,27,24,0.04), 0 16px 32px -18px rgba(27,27,24,0.12);
-      --hatch: repeating-linear-gradient(
-        -45deg,
-        transparent,
-        transparent 6px,
-        rgba(27, 27, 24, 0.04) 6px,
-        rgba(27, 27, 24, 0.04) 7px
-      );
+      --code-text: #1C1B18;
+      --code-muted: #82817B;
+      --code-str: #4E4D48;
+      --code-num: #32312D;
+      --code-gutter: #A8A7A1;
+      --code-accent: #F53003;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
     html {
       scroll-behavior: smooth;
-      font-family: var(--font-sans);
       background: var(--bg);
       color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      letter-spacing: -0.015em;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      font-feature-settings: "cv11", "ss01";
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
-    body { margin: 0; line-height: 1.6; overflow-x: hidden; }
+    body { margin: 0; line-height: 1.6; }
     a { color: inherit; text-decoration: none; }
-    button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+    button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
     code, pre, .mono { font-family: var(--font-mono); font-variant-ligatures: none; }
+    ::selection { background: rgba(245, 48, 3, 0.22); }
 
-    ::selection { background: rgba(255, 68, 51, 0.28); }
-
-    /* Architectural Page Rail Container */
-    .rail {
-      max-width: 1220px;
+    /* Outer Frame */
+    .page-frame {
+      max-width: 1180px;
       margin: 0 auto;
-      border-left: 1px solid var(--grid-line);
-      border-right: 1px solid var(--grid-line);
-      position: relative;
+      border-left: 1px solid var(--line-subtle);
+      border-right: 1px solid var(--line-subtle);
+      min-height: 100vh;
     }
 
-    .section-divider {
-      border-top: 1px solid var(--grid-line);
-      position: relative;
-    }
-    .section-divider::before,
-    .section-divider::after {
-      content: "+";
-      position: absolute;
-      top: -11px;
-      font-family: var(--font-mono);
-      font-size: 13px;
-      line-height: 20px;
-      color: var(--crosshair);
-      pointer-events: none;
-      user-select: none;
-    }
-    .section-divider::before { left: -5px; }
-    .section-divider::after { right: -5px; }
-
-    .hatch-band {
-      height: 14px;
-      background: var(--hatch);
-      border-top: 1px solid var(--grid-line);
-      border-bottom: 1px solid var(--grid-line);
-    }
-
-    /* Header / Nav */
+    /* Top Bar */
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 50;
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--grid-line);
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line-subtle);
     }
     .topbar-inner {
-      max-width: 1220px;
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 0 28px;
-      height: 62px;
+      height: 64px;
+      padding: 0 32px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 20px;
+      gap: 24px;
     }
-    .brand {
+    .topbar-left {
       display: flex;
       align-items: center;
+      gap: 32px;
+      min-width: 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
       gap: 10px;
-      font-weight: 600;
       font-size: 14px;
-      letter-spacing: -0.015em;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .brand-mark {
-      width: 28px;
-      height: 28px;
-      display: grid;
-      place-items: center;
-      border-radius: 7px;
-      background: var(--laravel-red);
-      color: #fff;
-      box-shadow: 0 0 24px -4px rgba(255, 68, 51, 0.55);
-      flex-shrink: 0;
-    }
-    .version-badge {
-      font-family: var(--font-mono);
-      font-size: 11px;
       font-weight: 500;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--laravel-red-soft);
-      color: var(--laravel-red);
-      border: 1px solid var(--laravel-red-border);
+      letter-spacing: -0.02em;
       white-space: nowrap;
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 24px;
       font-size: 13.5px;
-      color: var(--fg-secondary);
+      color: var(--fg-muted);
       white-space: nowrap;
     }
-    .nav-links a { transition: color 150ms ease; white-space: nowrap; }
+    .nav-links a { transition: color 140ms; }
     .nav-links a:hover { color: var(--fg); }
 
-    .nav-actions {
+    .topbar-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-shrink: 0;
     }
-    .icon-btn {
-      height: 34px;
-      width: 34px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      display: grid;
-      place-items: center;
-      color: var(--fg-secondary);
-      transition: border-color 150ms, color 150ms, background 150ms;
-      flex-shrink: 0;
-    }
-    .icon-btn:hover {
-      border-color: var(--border-strong);
-      color: var(--fg);
-    }
-    .install-pill {
+    .btn-solid {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      height: 34px;
-      padding: 0 11px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--fg-secondary);
-      white-space: nowrap;
-      transition: border-color 150ms, color 150ms;
-    }
-    .install-pill:hover {
-      border-color: var(--laravel-red-border);
-      color: var(--fg);
-    }
-    .install-pill .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--laravel-red);
-    }
-
-    /* Hero */
-    .hero {
-      padding: 54px 40px 58px;
-      position: relative;
-      overflow: hidden;
-    }
-    .hero-glow {
-      position: absolute;
-      top: -180px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 820px;
-      height: 440px;
-      background: radial-gradient(ellipse at center, rgba(255, 68, 51, 0.14) 0%, rgba(255, 68, 51, 0.03) 42%, transparent 72%);
-      pointer-events: none;
-      z-index: 0;
-    }
-    :root[data-theme="light"] .hero-glow {
-      background: radial-gradient(ellipse at center, rgba(245, 48, 3, 0.09) 0%, rgba(245, 48, 3, 0.02) 44%, transparent 72%);
-    }
-    .hero-grid {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr);
-      gap: 40px;
-      align-items: start;
-    }
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--font-mono);
-      font-size: 12px;
+      height: 36px;
+      padding: 0 15px;
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      font-size: 13.5px;
       font-weight: 500;
-      color: var(--laravel-red);
-      background: var(--laravel-red-soft);
-      border: 1px solid var(--laravel-red-border);
-      padding: 4px 11px;
-      border-radius: 999px;
-      margin-bottom: 22px;
-    }
-    .eyebrow-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--laravel-red);
-      box-shadow: 0 0 10px var(--laravel-red);
-    }
-    h1 {
-      margin: 0 0 20px;
-      font-size: clamp(2.35rem, 4.1vw, 3.45rem);
-      font-weight: 600;
-      line-height: 1.06;
-      letter-spacing: -0.038em;
-      color: var(--fg);
-    }
-    h1 .serif-accent {
-      font-family: var(--font-serif);
-      font-weight: 400;
-      font-style: normal;
-      color: var(--laravel-red);
-      letter-spacing: -0.01em;
-    }
-    .hero-lead {
-      font-size: 16.5px;
-      line-height: 1.65;
-      color: var(--fg-secondary);
-      margin: 0 0 28px;
-      max-width: 520px;
-    }
-    .hero-cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 28px;
-    }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 42px;
-      padding: 0 18px;
-      border-radius: 8px;
-      background: var(--laravel-red);
-      color: #fff;
-      font-weight: 600;
-      font-size: 14px;
-      transition: background 150ms, transform 150ms, box-shadow 150ms;
-      box-shadow: 0 1px 0 rgba(255,255,255,0.2) inset, 0 8px 24px -8px rgba(255, 68, 51, 0.55);
-    }
-    .btn-primary:hover {
-      background: var(--laravel-red-hover);
-      transform: translateY(-1px);
-    }
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 42px;
-      padding: 0 16px;
-      border-radius: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      color: var(--fg);
-      font-weight: 500;
-      font-size: 14px;
-      transition: border-color 150ms, background 150ms;
-    }
-    .btn-secondary:hover {
-      background: var(--surface-raised);
-      border-color: var(--fg-muted);
-    }
-
-    .hero-metrics {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      padding-top: 22px;
-      border-top: 1px solid var(--border);
-    }
-    .metric-val {
-      font-family: var(--font-mono);
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--fg);
-    }
-    .metric-label {
-      font-size: 12px;
-      color: var(--fg-muted);
-      margin-top: 2px;
-    }
-
-    /* Code Window */
-    .code-window {
-      border-radius: 12px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-code);
-      color: var(--syn-plain);
-      overflow: hidden;
-      box-shadow: var(--shadow-card);
-    }
-    .code-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 12px 0 14px;
-      height: 42px;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
-      background: rgba(255,255,255,0.02);
-      gap: 12px;
-    }
-    .code-tabs {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .code-tabs::-webkit-scrollbar { display: none; }
-    .code-tab {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      padding: 6px 10px;
-      border-radius: 6px;
-      color: #8B949E;
+      letter-spacing: -0.015em;
+      border-radius: 2px;
+      transition: background 140ms, opacity 140ms;
       white-space: nowrap;
-      transition: color 140ms, background 140ms;
     }
-    .code-tab:hover { color: #E6EDF3; }
-    .code-tab.active {
-      color: #FFFFFF;
-      background: rgba(255, 68, 51, 0.16);
-      box-shadow: 0 0 0 1px rgba(255, 68, 51, 0.35) inset;
-    }
-    .copy-btn {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 4px 9px;
-      border-radius: 6px;
-      color: #8B949E;
-      border: 1px solid rgba(255,255,255,0.10);
-      background: rgba(255,255,255,0.03);
-      transition: color 140ms, border-color 140ms;
-      flex-shrink: 0;
-    }
-    .copy-btn:hover { color: #fff; border-color: rgba(255,255,255,0.22); }
-    .copy-btn.copied { color: #34D399; border-color: rgba(52,211,153,0.4); }
+    .btn-solid:hover { background: var(--btn-hover); }
 
-    .code-body {
-      margin: 0;
-      padding: 16px 18px;
-      overflow-x: auto;
-      font-size: 12.2px;
-      line-height: 1.6;
-      color: var(--syn-plain);
-      tab-size: 4;
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 2px;
+      transition: border-color 140ms, background 140ms;
+      white-space: nowrap;
     }
-    #hero-code {
-      max-height: 505px;
-      overflow-y: auto;
-    }
-    .syn-kw { color: var(--syn-kw); }
-    .syn-ty { color: var(--syn-ty); }
-    .syn-fn { color: var(--syn-fn); }
-    .syn-str { color: var(--syn-str); }
-    .syn-num { color: var(--syn-num); }
-    .syn-mac { color: var(--syn-mac); font-weight: 500; }
-    .syn-attr { color: var(--syn-attr); }
-    .syn-cm { color: var(--syn-cm); font-style: italic; }
-
-    /* Section Headings */
-    .section {
-      padding: 68px 40px;
-    }
-    .section-head {
-      max-width: 680px;
-      margin-bottom: 38px;
-    }
-    .section-kicker {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--laravel-red);
-      margin-bottom: 10px;
-    }
-    h2 {
-      margin: 0 0 12px;
-      font-size: clamp(1.7rem, 2.8vw, 2.3rem);
-      font-weight: 600;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-    }
-    .section-desc {
-      margin: 0;
-      font-size: 15.5px;
-      color: var(--fg-secondary);
-      line-height: 1.65;
+    .btn-ghost:hover {
+      border-color: var(--line-strong);
+      background: var(--bg-elevated);
     }
 
-    /* Feature Hairline Grid (6 Pillars) */
-    .feature-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      border-top: 1px solid var(--grid-line);
-      border-bottom: 1px solid var(--grid-line);
-    }
-    .feature-cell {
-      padding: 30px 28px;
-      border-right: 1px solid var(--grid-line);
-      border-bottom: 1px solid var(--grid-line);
-      background: var(--bg);
-      transition: background 180ms ease;
-    }
-    .feature-cell:nth-child(3n) { border-right: none; }
-    .feature-cell:nth-last-child(-n+3) { border-bottom: none; }
-    .feature-cell:hover { background: var(--bg-subtle); }
-    .feature-icon {
+    .theme-btn {
       width: 36px;
       height: 36px;
-      border-radius: 9px;
       display: grid;
       place-items: center;
-      background: var(--laravel-red-soft);
-      border: 1px solid var(--laravel-red-border);
-      color: var(--laravel-red);
-      margin-bottom: 16px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--fg-muted);
+      transition: color 140ms, border-color 140ms;
     }
-    .feature-cell h3 {
-      margin: 0 0 8px;
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-    }
-    .feature-cell p {
-      margin: 0 0 14px;
-      font-size: 13.8px;
-      color: var(--fg-secondary);
-      line-height: 1.6;
-    }
-    .feature-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .chip {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 5px;
-      background: var(--surface-raised);
-      border: 1px solid var(--border);
-      color: var(--fg-secondary);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
+    .theme-btn:hover { color: var(--fg); border-color: var(--line-strong); }
 
-    /* Interactive Playground */
-    .playground-shell {
-      border-radius: 14px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      overflow: hidden;
-      box-shadow: var(--shadow-card);
+    /* Hero (authentic laravel.com/rust proportions) */
+    .hero {
+      padding: 108px 64px 96px;
+      border-bottom: 1px solid var(--line-subtle);
     }
-    .pg-toolbar {
-      padding: 16px 20px;
-      border-bottom: 1px solid var(--border);
-      background: var(--bg-subtle);
+    .hero h1 {
+      margin: 0 0 22px;
+      font-size: clamp(2rem, 3.2vw, 2.5rem);
+      font-weight: 500;
+      line-height: 1.16;
+      letter-spacing: -0.04em;
+      color: var(--fg);
+      max-width: 660px;
+    }
+    .hero-copy {
+      max-width: 600px;
+      font-size: 15.5px;
+      line-height: 1.65;
+      margin: 0 0 44px;
+      color: var(--fg-muted);
+    }
+    .hero-copy strong {
+      display: block;
+      color: var(--fg);
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    .hero-copy a {
+      color: var(--fg);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      text-decoration-color: var(--line-strong);
+    }
+    .hero-copy a:hover { text-decoration-color: var(--fg); }
+
+    .hero-actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 20px;
+    }
+    .hero-buttons {
+      display: flex;
+      align-items: center;
       gap: 12px;
     }
-    .pg-cmd-group {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+    .cmd-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 42px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--fg);
+      border-radius: 2px;
+      min-width: 340px;
+      transition: border-color 140ms;
     }
-    .cmd-btn {
+    .cmd-box:hover { border-color: var(--line-strong); }
+    .cmd-prompt { color: var(--accent); margin-right: 8px; }
+    .cursor-block {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background: var(--accent);
+      vertical-align: -2px;
+      margin-left: 2px;
+      animation: blink 1.2s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .copy-icon {
+      color: var(--fg-faint);
+      display: inline-flex;
+      align-items: center;
+      font-size: 11.5px;
+      gap: 5px;
+      transition: color 140ms;
+    }
+    .cmd-box:hover .copy-icon { color: var(--fg); }
+
+    /* Two-column Editorial Layout (sticky left rail + right content, exact laravel.com/rust pattern) */
+    .docs-layout {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+    }
+    .rail-nav {
+      border-right: 1px solid var(--line-subtle);
+      padding: 40px 0;
+    }
+    .rail-sticky {
+      position: sticky;
+      top: 96px;
+      display: flex;
+      flex-direction: column;
+    }
+    .rail-link {
+      position: relative;
+      padding: 8px 24px;
+      font-size: 13.5px;
+      color: var(--fg-faint);
+      transition: color 140ms;
+    }
+    .rail-link:hover { color: var(--fg-muted); }
+    .rail-link.active {
+      color: var(--fg);
+      font-weight: 500;
+    }
+    .rail-link.active::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      background: var(--fg);
+    }
+
+    .content-col { min-width: 0; }
+
+    /* Statement Header (two-tone lead, exact laravel.com/rust pattern) */
+    .statement-block {
+      padding: 64px 56px 52px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .statement-text {
+      margin: 0;
+      font-size: clamp(1.5rem, 2.5vw, 2.05rem);
+      font-weight: 500;
+      line-height: 1.24;
+      letter-spacing: -0.035em;
+      color: var(--fg-muted);
+      max-width: 720px;
+    }
+    .statement-text strong {
+      color: var(--fg);
+      font-weight: 500;
+    }
+
+    /* Capability Matrix Rows (category left, 2-col items right, crisp hairlines, ZERO icons/pills) */
+    .matrix-row {
+      display: grid;
+      grid-template-columns: 185px minmax(0, 1fr) minmax(0, 1fr);
+      gap: 28px 36px;
+      padding: 40px 56px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .matrix-cat {
+      font-size: 13.5px;
+      color: var(--fg-faint);
+      padding-top: 2px;
+    }
+    .matrix-items {
+      display: contents;
+    }
+    .matrix-cell h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+    }
+    .matrix-cell p {
+      margin: 0;
+      font-size: 13.8px;
+      line-height: 1.58;
+      color: var(--fg-muted);
+    }
+    .matrix-cell code {
+      font-size: 12.2px;
+      color: var(--fg);
+    }
+
+    /* Section Header inside right column */
+    .sec-head {
+      padding: 64px 56px 40px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .sec-head h2 {
+      margin: 0 0 12px;
+      font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+      font-weight: 500;
+      letter-spacing: -0.035em;
+      line-height: 1.2;
+      color: var(--fg);
+    }
+    .sec-head p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--fg-muted);
+      max-width: 600px;
+    }
+
+    /* Side-by-side Code Feature Rows (exact laravel.com/rust pattern) */
+    .code-row {
+      display: grid;
+      grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+      gap: 40px;
+      padding: 48px 56px;
+      border-bottom: 1px solid var(--line-subtle);
+      align-items: start;
+    }
+    .code-row-meta h3 {
+      margin: 0 0 10px;
+      font-size: 15.5px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
+    .code-row-meta p {
+      margin: 0 0 18px;
+      font-size: 14px;
+      line-height: 1.62;
+      color: var(--fg-muted);
+    }
+    .code-row-meta code {
+      font-size: 12.4px;
+      color: var(--fg);
+    }
+    .subtle-link {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 34px;
-      padding: 0 12px;
-      border-radius: 7px;
-      font-size: 12.5px;
-      font-weight: 500;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--fg);
-      transition: all 140ms ease;
+      font-size: 13px;
+      color: var(--fg-faint);
+      transition: color 140ms;
     }
-    .cmd-btn:hover:not(:disabled) {
-      border-color: var(--laravel-red-border);
-      background: var(--laravel-red-soft);
-      color: var(--laravel-red);
-    }
-    .cmd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .cmd-btn.accent {
-      background: var(--laravel-red);
-      border-color: var(--laravel-red);
-      color: #fff;
-    }
-    .cmd-btn.accent:hover:not(:disabled) {
-      background: var(--laravel-red-hover);
-      color: #fff;
-    }
-    .cmd-btn.warn-btn:hover:not(:disabled) {
-      border-color: var(--warn-border);
-      background: var(--warn-soft);
-      color: var(--warn);
-    }
+    .subtle-link:hover { color: var(--fg); }
 
-    .pg-banner {
-      padding: 10px 20px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      min-height: 41px;
-      background: var(--surface);
-    }
-    .pg-banner.ok { color: var(--ok); background: var(--ok-soft); }
-    .pg-banner.err { color: var(--laravel-red); background: var(--laravel-red-soft); }
-    .pg-banner.warn { color: var(--warn); background: var(--warn-soft); }
-    .pg-banner.info { color: var(--info); background: var(--info-soft); }
-
-    .pg-main {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
-    }
-    .pg-col {
-      padding: 20px;
-    }
-    .pg-col + .pg-col {
-      border-left: 1px solid var(--border);
-      background: var(--bg-subtle);
-    }
-    .pg-panel-title {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .pg-panel-title h4 {
-      margin: 0;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--fg-muted);
-    }
-
-    .event-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 360px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-    .event-row {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg-subtle);
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      gap: 10px;
-      align-items: center;
-      font-size: 12.5px;
-      transition: border-color 180ms, background 180ms, opacity 180ms;
-    }
-    .event-row.future {
-      opacity: 0.35;
-      border-style: dashed;
-    }
-    .event-row.highlight {
-      border-color: var(--laravel-red-border);
-      background: var(--laravel-red-soft);
-    }
-    .seq-pill {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: var(--surface-raised);
-      border: 1px solid var(--border);
-      color: var(--fg-secondary);
-      white-space: nowrap;
-    }
-    .event-name {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      font-size: 12px;
-      color: var(--fg);
-    }
-    .event-payload {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--fg-secondary);
-      margin-top: 2px;
-      word-break: break-word;
-    }
-    .snap-badge {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--violet-soft);
-      border: 1px solid var(--violet-border);
-      color: var(--violet);
-      white-space: nowrap;
-    }
-
-    /* Scrubber & State Box */
-    .scrubber-box {
-      padding: 14px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      margin-bottom: 16px;
-    }
-    .scrubber-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      font-size: 12px;
-    }
-    .scrubber-header .mono { color: var(--laravel-red); font-weight: 600; }
-    input[type="range"].time-slider {
-      width: 100%;
-      accent-color: var(--laravel-red);
-      cursor: pointer;
-    }
-
-    .state-card {
-      padding: 14px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      margin-bottom: 14px;
-    }
-    .state-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .kv {
-      padding: 8px 10px;
-      border-radius: 7px;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
-    }
-    .kv-k {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      color: var(--fg-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .kv-v {
-      font-family: var(--font-mono);
-      font-size: 14px;
-      font-weight: 600;
-      margin-top: 2px;
-      color: var(--fg);
-    }
-    .kv-v.corrupted { color: var(--laravel-red); }
-    .kv-v.healthy { color: var(--ok); }
-
-    .mini-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    /* Pipeline Architecture Flow */
-    .pipeline {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 14px;
-      align-items: stretch;
-    }
-    .pipe-step {
-      padding: 20px 18px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .pipe-step.tx-step {
-      border-color: var(--laravel-red-border);
-      background: linear-gradient(180deg, var(--laravel-red-soft) 0%, var(--surface) 100%);
-    }
-    .pipe-num {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--laravel-red);
-    }
-    .pipe-step h4 {
-      margin: 0;
-      font-size: 14.5px;
-      font-weight: 600;
-    }
-    .pipe-step p {
-      margin: 0;
-      font-size: 12.6px;
-      color: var(--fg-secondary);
-      line-height: 1.55;
-    }
-    .pipe-pills {
-      margin-top: auto;
-      padding-top: 8px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-
-    /* Code Tour */
-    .tour-layout {
-      display: grid;
-      grid-template-columns: 260px minmax(0, 1fr);
-      gap: 24px;
-      align-items: start;
-    }
-    .tour-sidebar {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .tour-nav-btn {
-      text-align: left;
-      padding: 12px 14px;
-      border-radius: 9px;
-      border: 1px solid transparent;
-      transition: all 150ms ease;
-    }
-    .tour-nav-btn:hover {
-      background: var(--surface);
-      border-color: var(--border);
-    }
-    .tour-nav-btn.active {
-      background: var(--surface);
-      border-color: var(--laravel-red-border);
-      box-shadow: 0 0 0 1px var(--laravel-red-soft) inset;
-    }
-    .tour-nav-title {
-      font-size: 13.8px;
-      font-weight: 600;
-      color: var(--fg);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .tour-nav-btn.active .tour-nav-title { color: var(--laravel-red); }
-    .tour-nav-sub {
-      font-size: 12px;
-      color: var(--fg-muted);
-      margin-top: 3px;
-    }
-
-    /* Artisan Terminal */
-    .terminal-shell {
-      border-radius: 12px;
-      border: 1px solid var(--border-strong);
-      background: #0C0C0E;
-      color: #E4E4E7;
+    /* Crisp Hairline Code Frame with Line Numbers (exact laravel.com/rust look) */
+    .code-frame {
+      border: 1px solid var(--line);
+      background: var(--bg-code);
+      border-radius: 2px;
       overflow: hidden;
-      box-shadow: var(--shadow-card);
     }
-    .terminal-bar {
+    .code-frame-head {
+      height: 38px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line-subtle);
+      background: var(--bg-code-head);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 14px;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
-      background: rgba(255,255,255,0.025);
       gap: 12px;
-      flex-wrap: wrap;
     }
-    .term-dots {
-      display: flex;
-      gap: 6px;
+    .code-filename {
+      display: inline-flex;
       align-items: center;
-    }
-    .term-dots span {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.16);
-    }
-    .term-output {
-      margin: 0;
-      padding: 18px 20px;
+      gap: 8px;
       font-family: var(--font-mono);
-      font-size: 12.5px;
-      line-height: 1.65;
+      font-size: 12px;
+      color: var(--fg-faint);
+    }
+    .code-copy {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--fg-faint);
+      transition: color 140ms;
+    }
+    .code-copy:hover { color: var(--fg); }
+    .code-copy.copied { color: var(--ok); }
+
+    .code-scroll {
       overflow-x: auto;
-      white-space: pre;
+      padding: 16px 0;
     }
-    .t-prompt { color: #FF4433; font-weight: 600; }
-    .t-cmd { color: #FFFFFF; font-weight: 500; }
-    .t-info { color: #60A5FA; }
-    .t-ok { color: #34D399; }
-    .t-warn { color: #FBBF24; }
-    .t-muted { color: #71717A; }
-
-    /* Reference Tables */
-    .ref-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-      gap: 24px;
-      align-items: start;
-    }
-    .table-card {
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      overflow: hidden;
-    }
-    .table-card-head {
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--bg-subtle);
-    }
-    .table-card-head h3 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    table.ref-table {
+    .code-lines {
+      display: table;
       width: 100%;
-      border-collapse: collapse;
-      font-size: 12.6px;
-    }
-    table.ref-table th {
-      text-align: left;
-      padding: 10px 16px;
       font-family: var(--font-mono);
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--fg-muted);
-      border-bottom: 1px solid var(--border);
-      background: var(--bg-subtle);
+      font-size: 12.3px;
+      line-height: 1.72;
+      color: var(--code-text);
     }
-    table.ref-table td {
-      padding: 10px 16px;
-      border-bottom: 1px solid var(--border);
+    .code-line { display: table-row; }
+    .ln {
+      display: table-cell;
+      width: 42px;
+      padding: 0 14px 0 16px;
+      text-align: right;
+      color: var(--code-gutter);
+      user-select: none;
       vertical-align: top;
     }
-    table.ref-table tr:last-child td { border-bottom: none; }
-    .env-key {
-      font-family: var(--font-mono);
-      font-size: 11.8px;
-      color: var(--laravel-red);
+    .lc {
+      display: table-cell;
+      padding-right: 20px;
+      white-space: pre;
+    }
+    .s-kw { color: var(--code-muted); }
+    .s-cm { color: var(--code-gutter); }
+    .s-str { color: var(--code-str); }
+    .s-attr { color: var(--code-muted); }
+    .s-mac { color: var(--fg); font-weight: 500; }
+
+    /* Interactive Playground (Minimal, Monochrome, Architectural) */
+    .playground-section {
+      padding: 48px 56px 56px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .pg-box {
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      border-radius: 2px;
+    }
+    .pg-bar {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pg-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pg-btn {
+      height: 31px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 2px;
+      transition: border-color 140ms, background 140ms;
       white-space: nowrap;
     }
-    .env-def {
+    .pg-btn:hover:not(:disabled) {
+      border-color: var(--line-strong);
+      background: var(--bg-code-head);
+    }
+    .pg-btn.primary {
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      border-color: var(--btn-bg);
+    }
+    .pg-btn.primary:hover:not(:disabled) { background: var(--btn-hover); }
+    .pg-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .pg-status {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line-subtle);
       font-family: var(--font-mono);
-      font-size: 11.8px;
-      color: var(--fg-secondary);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--fg-muted);
+      background: var(--bg-code);
+    }
+    .pg-status .status-tag {
+      font-size: 11.5px;
       white-space: nowrap;
     }
+    .pg-status.ok .status-tag { color: var(--ok); }
+    .pg-status.err .status-tag { color: var(--err); }
+    .pg-status.warn .status-tag { color: var(--warn); }
+
+    .pg-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+    }
+    .pg-pane {
+      padding: 18px 16px;
+      min-width: 0;
+    }
+    .pg-pane + .pg-pane {
+      border-left: 1px solid var(--line-subtle);
+    }
+    .pg-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--fg-faint);
+    }
+    .pg-events {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line-subtle);
+      background: var(--bg);
+      max-height: 310px;
+      overflow-y: auto;
+    }
+    .ev-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line-subtle);
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      transition: opacity 160ms, background 160ms;
+    }
+    .ev-item:last-child { border-bottom: none; }
+    .ev-item.future { opacity: 0.28; }
+    .ev-item.active-replay { background: rgba(245, 48, 3, 0.09); }
+    .ev-seq { color: var(--fg-faint); font-size: 11.5px; }
+    .ev-type { color: var(--fg); font-weight: 500; }
+    .ev-data {
+      color: var(--fg-faint);
+      font-size: 11.5px;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ev-snap {
+      font-size: 10.5px;
+      color: var(--fg-muted);
+      border: 1px solid var(--line);
+      padding: 1px 6px;
+      white-space: nowrap;
+    }
+
+    .pg-block {
+      border: 1px solid var(--line-subtle);
+      background: var(--bg);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .pg-block:last-child { margin-bottom: 0; }
+    .pg-block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--fg-faint);
+      margin-bottom: 10px;
+    }
+    .pg-block-head .hl { color: var(--fg); }
+
+    input[type="range"].scrub {
+      width: 100%;
+      accent-color: var(--fg);
+      cursor: pointer;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--line-subtle);
+      border: 1px solid var(--line-subtle);
+    }
+    .kv-cell {
+      background: var(--bg);
+      padding: 8px 10px;
+    }
+    .kv-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--fg-faint);
+    }
+    .kv-val {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--fg);
+      margin-top: 2px;
+    }
+    .kv-val.ok { color: var(--ok); }
+    .kv-val.err { color: var(--err); }
+
+    /* Pipeline List */
+    .pipeline-list {
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .pipe-row {
+      display: grid;
+      grid-template-columns: 72px 210px minmax(0, 1fr);
+      gap: 24px;
+      padding: 24px 56px;
+      border-bottom: 1px solid var(--line-subtle);
+      align-items: baseline;
+    }
+    .pipe-row:last-child { border-bottom: none; }
+    .pipe-idx {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-faint);
+    }
+    .pipe-row.tx .pipe-idx { color: var(--accent); }
+    .pipe-title {
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+    .pipe-desc {
+      font-size: 13.8px;
+      color: var(--fg-muted);
+      line-height: 1.6;
+    }
+    .pipe-desc code { font-size: 12.2px; color: var(--fg); }
+
+    /* CLI Terminal */
+    .cli-wrap {
+      padding: 40px 56px 56px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .cli-tabs {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--line-subtle);
+      background: var(--bg-code-head);
+      scrollbar-width: none;
+    }
+    .cli-tabs::-webkit-scrollbar { display: none; }
+    .cli-tab {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 10px 12px;
+      color: var(--fg-faint);
+      border-right: 1px solid var(--line-subtle);
+      transition: color 140ms, background 140ms;
+      white-space: nowrap;
+    }
+    .cli-tab:hover { color: var(--fg-muted); }
+    .cli-tab.active {
+      color: var(--fg);
+      background: var(--bg-code);
+      box-shadow: 0 -1px 0 var(--fg) inset;
+    }
+    .cli-pre {
+      margin: 0;
+      padding: 20px 22px;
+      font-family: var(--font-mono);
+      font-size: 12.2px;
+      line-height: 1.68;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--code-text);
+    }
+    .c-p { color: var(--accent); }
+    .c-ok { color: var(--ok); }
+    .c-dim { color: var(--fg-faint); }
+
+    /* Reference Tables */
+    .ref-wrap {
+      padding: 40px 56px 64px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--line);
+      font-size: 13px;
+      margin-bottom: 28px;
+    }
+    .ref-table:last-child { margin-bottom: 0; }
+    .ref-table th {
+      text-align: left;
+      padding: 10px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--fg-faint);
+      background: var(--bg-code-head);
+      border-bottom: 1px solid var(--line);
+    }
+    .ref-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line-subtle);
+      color: var(--fg-muted);
+      vertical-align: top;
+    }
+    .ref-table tr:last-child td { border-bottom: none; }
+    .ref-table td:first-child {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg);
+      white-space: nowrap;
+    }
+    .ref-table td.def {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-faint);
+      white-space: nowrap;
+    }
+    .ref-table code { font-size: 12px; color: var(--fg); }
 
     /* Footer */
     footer {
-      padding: 36px 40px;
+      padding: 36px 56px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
       font-size: 13px;
-      color: var(--fg-muted);
+      color: var(--fg-faint);
     }
-    .footer-badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--ok-soft);
-      border: 1px solid var(--ok-border);
-      color: var(--ok);
-    }
+    footer a:hover { color: var(--fg); }
 
-    /* Responsive */
-    @media (max-width: 1020px) {
-      .hero-grid, .pg-main, .tour-layout, .ref-grid { grid-template-columns: 1fr; }
-      .pg-col + .pg-col { border-left: none; border-top: 1px solid var(--border); }
-      .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .feature-cell:nth-child(3n) { border-right: 1px solid var(--grid-line); }
-      .feature-cell:nth-child(2n) { border-right: none; }
-      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 980px) {
+      .docs-layout { grid-template-columns: 1fr; }
+      .rail-nav { display: none; }
+      .code-row, .pg-grid { grid-template-columns: 1fr; }
+      .pg-pane + .pg-pane { border-left: none; border-top: 1px solid var(--line-subtle); }
+      .matrix-row { grid-template-columns: 1fr; gap: 18px; }
+      .pipe-row { grid-template-columns: 1fr; gap: 6px; }
+      .hero, .statement-block, .matrix-row, .sec-head, .code-row, .playground-section, .pipe-row, .cli-wrap, .ref-wrap, footer {
+        padding-left: 24px;
+        padding-right: 24px;
+      }
       .nav-links { display: none; }
-    }
-    @media (max-width: 640px) {
-      .hero, .section, footer { padding-left: 20px; padding-right: 20px; }
-      .topbar-inner { padding: 0 18px; }
-      .feature-grid, .pipeline { grid-template-columns: 1fr; }
-      .feature-cell { border-right: none !important; }
-      .install-pill { display: none; }
+      .cmd-box { min-width: 0; width: 100%; }
     }
   </style>
 </head>
 <body>
-  <!-- Sticky Topbar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="#" class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/>
-            <path d="M12 22V12"/>
-            <path d="M21 7l-9 5-9-5"/>
+      <div class="topbar-left">
+        <a href="#" class="brand">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.5L3.5 7.2v9.6L12 21.5l8.5-4.7V7.2L12 2.5z"/>
+            <path d="M12 21.5V12"/>
+            <path d="M20.5 7.2L12 12 3.5 7.2"/>
           </svg>
-        </span>
-        <span>laravel-rust-event-sourcing</span>
-        <span class="version-badge">v0.1.0</span>
-      </a>
-
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#features">Features</a>
-        <a href="#playground">Demo</a>
-        <a href="#examples">Examples</a>
-        <a href="#architecture">Pipeline</a>
-        <a href="#cli">CLI</a>
-        <a href="#reference">Config</a>
-      </nav>
-
-      <div class="nav-actions">
-        <button class="install-pill" id="copy-dep-btn" title="Copy Cargo.toml dependency">
-          <span class="dot"></span>
-          <span>cargo add laravel-rust-event-sourcing</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span>laravel-rust-event-sourcing</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#overview">Overview</a>
+          <a href="#examples">Examples</a>
+          <a href="#playground">Playground</a>
+          <a href="#lifecycle">Lifecycle</a>
+          <a href="#cli">CLI</a>
+          <a href="#config">Config</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button class="theme-btn" id="theme-toggle" aria-label="Toggle theme" title="Toggle light / dark">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         </button>
-        <button class="icon-btn" id="theme-toggle" aria-label="Toggle light and dark theme" title="Toggle theme">
-          <svg id="theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
-          </svg>
-        </button>
+        <a class="btn-solid" href="https://github.com/n7olkachev/laravel-rust-event-sourcing" target="_blank" rel="noreferrer">
+          <span>GitHub</span>
+          <span aria-hidden="true">&rsaquo;</span>
+        </a>
       </div>
     </div>
   </header>
 
-  <main class="rail">
+  <div class="page-frame">
     <!-- Hero -->
-    <section class="hero">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <div class="hero-grid">
-        <div>
-          <div class="eyebrow">
-            <span class="eyebrow-dot"></span>
-            <span>Laravel for Rust · Event Sourcing &amp; CQRS</span>
-          </div>
-          <h1>
-            Event sourcing with
-            <span class="serif-accent">Laravel elegance</span>
-            and Rust guarantees.
-          </h1>
-          <p class="hero-lead">
-            Pure deterministic aggregate roots, append-only SQL event stores across SQLite,
-            PostgreSQL &amp; MySQL, transactional and queued projections, schema upcasters,
-            snapshots, and time-travel replay — wired straight into Laravel's container,
-            queue workers, clock, and Artisan CLI.
-          </p>
-
-          <div class="hero-cta-row">
-            <a href="#playground" class="btn-primary">
-              <span>Try Interactive Replay</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-            </a>
-            <a href="#examples" class="btn-secondary">
-              <span>Explore API Examples</span>
-            </a>
-          </div>
-
-          <div class="hero-metrics">
-            <div>
-              <div class="metric-val">3 Modes</div>
-              <div class="metric-label">Transactional · Sync · Queued</div>
-            </div>
-            <div>
-              <div class="metric-val">Zero Macro Tax</div>
-              <div class="metric-label">Pure traits + declarative macros</div>
-            </div>
-            <div>
-              <div class="metric-val">15 + 6 Tests</div>
-              <div class="metric-label">SQLite, concurrency, CLI &amp; docs</div>
-            </div>
-          </div>
+    <section class="hero" id="top">
+      <h1>Event sourcing, built for Laravel Rust.</h1>
+      <div class="hero-copy">
+        <strong>Typed aggregate roots, append-only event storage, and deterministic replay.</strong>
+        Transactional, synchronous, and queued projections, replay-safe reactors, schema upcasters,
+        and snapshots — wired natively into <a href="https://laravel.com/rust" target="_blank" rel="noreferrer">Laravel for Rust</a>'s
+        database, queue workers, container, clock, and Artisan CLI.
+      </div>
+      <div class="hero-actions">
+        <div class="hero-buttons">
+          <a href="#examples" class="btn-solid">
+            <span>Read the examples</span>
+            <span aria-hidden="true">&rsaquo;</span>
+          </a>
+          <a href="#playground" class="btn-ghost">Try interactive replay</a>
         </div>
-
-        <!-- Hero Tabbed Code Preview -->
-        <div class="code-window">
-          <div class="code-header">
-            <div class="code-tabs" role="tablist" id="hero-tabs">
-              <button class="code-tab active" data-hero="aggregate">aggregate.rs</button>
-              <button class="code-tab" data-hero="provider">app.rs</button>
-              <button class="code-tab" data-hero="handler">handler.rs</button>
-              <button class="code-tab" data-hero="test">scenario_test.rs</button>
-            </div>
-            <button class="copy-btn" data-copy-target="hero-code">Copy</button>
-          </div>
-          <pre class="code-body" id="hero-code"></pre>
-        </div>
+        <button class="cmd-box" id="hero-copy-cmd" title="Click to copy install command">
+          <span>
+            <span class="cmd-prompt">$</span>cargo add laravel-rust-event-sourcing -F database<span class="cursor-block"></span>
+          </span>
+          <span class="copy-icon" id="hero-copy-label">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+          </span>
+        </button>
       </div>
     </section>
 
-    <div class="hatch-band" aria-hidden="true"></div>
-
-    <!-- Six Architectural Pillars -->
-    <section id="features" class="section-divider">
-      <div class="section" style="padding-bottom: 36px;">
-        <div class="section-head" style="margin-bottom: 0;">
-          <div class="section-kicker">Core Architecture</div>
-          <h2>Everything you need for production CQRS, without the ceremony.</h2>
-          <p class="section-desc">
-            Every primitive is designed to make invalid states unrepresentable: immutable command
-            decisions, distinct stream versions vs global sequences, replay-safe reactors, and
-            atomic SQL persistence.
-          </p>
+    <!-- Main Two-Column Editorial Layout -->
+    <div class="docs-layout">
+      <aside class="rail-nav" aria-label="Sections">
+        <div class="rail-sticky">
+          <a class="rail-link active" href="#overview">The package</a>
+          <a class="rail-link" href="#examples">Code examples</a>
+          <a class="rail-link" href="#playground">Interactive replay</a>
+          <a class="rail-link" href="#lifecycle">Commit lifecycle</a>
+          <a class="rail-link" href="#cli">Artisan CLI</a>
+          <a class="rail-link" href="#config">Configuration</a>
         </div>
-      </div>
+      </aside>
 
-      <div class="feature-grid">
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <div class="content-col">
+        <!-- Statement + Capability Matrix -->
+        <section id="overview">
+          <div class="statement-block">
+            <p class="statement-text">
+              <strong>Batteries included. Zero guesswork.</strong> Pure aggregates, SQL and in-memory
+              event stores, three projection modes, upcasting, and testing — designed to feel like
+              part of the framework.
+            </p>
           </div>
-          <h3>Pure Decider Aggregates</h3>
-          <p>
-            <code>handle(&amp;self, Command)</code> takes an immutable reference — making it impossible
-            to mutate state without emitting a domain event. Live execution and replay always converge.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">Aggregate</span>
-            <span class="chip">AggregateRoot&lt;A&gt;</span>
-            <span class="chip">domain_events!</span>
-          </div>
-        </article>
 
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
-          </div>
-          <h3>Multi-Driver SQL Event Store</h3>
-          <p>
-            Built natively on <code>laravel::db</code> for SQLite, PostgreSQL, and MySQL/MariaDB.
-            Enforces optimistic concurrency via <code>UNIQUE(stream_id, aggregate_version)</code> and
-            auto-retries transient lock/deadlock errors.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">ExpectedVersion</span>
-            <span class="chip">UUIDv7</span>
-            <span class="chip">tables!()</span>
-          </div>
-        </article>
-
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-          </div>
-          <h3>Transactional, Sync &amp; Queued Projectors</h3>
-          <p>
-            Choose atomic read-your-writes inside the append transaction, synchronous post-commit
-            updates, or idempotent Laravel queue jobs carrying lightweight sequence IDs.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">TypedProjector</span>
-            <span class="chip">RawProjector</span>
-            <span class="chip">Checkpoints</span>
-          </div>
-        </article>
-
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-          </div>
-          <h3>Replay-Safe Reactors &amp; Sagas</h3>
-          <p>
-            Emails, webhooks, and cross-aggregate workflows run strictly after commit and
-            <strong>never</strong> during replay. Chain distributed traces effortlessly with
-            <code>EventMetadata::caused_by</code>.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">TypedReactor</span>
-            <span class="chip">caused_by()</span>
-            <span class="chip">Laravel Event Bridge</span>
-          </div>
-        </article>
-
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-          </div>
-          <h3>Multi-Hop Upcasting &amp; Snapshots</h3>
-          <p>
-            Fixed-point <code>UpcasterChain</code> upgrades <code>v1 → v2 → v3</code> and renames
-            historical events in any order. Bumping <code>SNAPSHOT_VERSION</code> safely invalidates
-            stale snapshots on deploy.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">UpcasterFn</span>
-            <span class="chip">SnapshotPolicy</span>
-            <span class="chip">Cycle Guard</span>
-          </div>
-        </article>
-
-        <article class="feature-cell">
-          <div class="feature-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          </div>
-          <h3>Time-Travel, Testing &amp; Artisan CLI</h3>
-          <p>
-            Reconstruct aggregate state at any version or Laravel-clock timestamp, write zero-DB
-            Given-When-Then specs with <code>Scenario&lt;A&gt;</code>, and operate production streams
-            via 5 built-in <code>event-sourcing:*</code> commands.
-          </p>
-          <div class="feature-tags">
-            <span class="chip">Scenario&lt;A&gt;</span>
-            <span class="chip">load_at_time</span>
-            <span class="chip">5 CLI Commands</span>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- Interactive Event Store & Time-Travel Playground -->
-    <section id="playground" class="section section-divider">
-      <div class="section-head">
-        <div class="section-kicker">Interactive Simulator</div>
-        <h2>Feel the event store, time-travel, and safe replay live.</h2>
-        <p class="section-desc">
-          Dispatch commands against <code>bank_account:acc-1</code> below. Watch versions increment,
-          automatic snapshots fire every 3 events, domain errors reject invalid transitions,
-          and <code>event-sourcing:replay --reset</code> rebuild a corrupted read model without
-          re-triggering the welcome email reactor.
-        </p>
-      </div>
-
-      <div class="playground-shell">
-        <div class="pg-toolbar">
-          <div class="pg-cmd-group">
-            <button class="cmd-btn accent" id="btn-deposit-250">+ Deposit $250</button>
-            <button class="cmd-btn" id="btn-deposit-1000">+ Deposit $1,000</button>
-            <button class="cmd-btn" id="btn-withdraw-150">− Withdraw $150</button>
-            <button class="cmd-btn warn-btn" id="btn-overdraw">× Attempt Overdraw ($9,999)</button>
-            <button class="cmd-btn" id="btn-conflict">⚡ Simulate Conflict + Retry</button>
-          </div>
-          <div class="pg-cmd-group">
-            <button class="cmd-btn" id="btn-reset-demo">↺ Reset Demo</button>
-          </div>
-        </div>
-
-        <div class="pg-banner ok" id="pg-banner">
-          <span id="pg-banner-text">Ready — stream `bank_account:acc-1` initialized at v2 ($500 balance).</span>
-          <span class="mono" id="pg-banner-code">HTTP 200 · Ok</span>
-        </div>
-
-        <div class="pg-main">
-          <!-- Left: Append-Only Event Log -->
-          <div class="pg-col">
-            <div class="pg-panel-title">
-              <h4>Append-Only Event Store (stored_events)</h4>
-              <span class="chip" id="pg-count-chip">2 events · 0 snapshots</span>
+          <div class="matrix-row">
+            <div class="matrix-cat">Domain &amp; storage</div>
+            <div class="matrix-cell">
+              <h3>Pure decider aggregates</h3>
+              <p><code>handle(&amp;self, Command)</code> is immutable by design. State changes happen strictly in <code>apply(&amp;mut self, &amp;Event)</code>, so live execution and replay never diverge.</p>
             </div>
-            <div class="event-list" id="pg-event-list"></div>
-          </div>
-
-          <!-- Right: Time-Travel State + Projector + Reactor -->
-          <div class="pg-col">
-            <div class="scrubber-box">
-              <div class="scrubber-header">
-                <strong>Time-Travel Replay</strong>
-                <span class="mono" id="scrubber-label">load_at_version(v2) · HEAD</span>
-              </div>
-              <input type="range" class="time-slider" id="time-slider" min="0" max="2" value="2" />
-              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);margin-top:4px;">
-                <span>v0 (initial)</span>
-                <span id="scrubber-snap-hint">SnapshotPolicy::every(3)</span>
-                <span id="scrubber-max">v2 (head)</span>
-              </div>
-            </div>
-
-            <div class="state-card">
-              <div class="pg-panel-title" style="margin-bottom:0;">
-                <h4>Rehydrated AggregateRoot&lt;BankAccount&gt;</h4>
-                <span class="chip" id="state-source-chip">replayed from v0</span>
-              </div>
-              <div class="state-grid">
-                <div class="kv">
-                  <div class="kv-k">owner</div>
-                  <div class="kv-v" id="st-owner">Nikita</div>
-                </div>
-                <div class="kv">
-                  <div class="kv-k">balance</div>
-                  <div class="kv-v healthy" id="st-balance">$500</div>
-                </div>
-                <div class="kv">
-                  <div class="kv-k">version</div>
-                  <div class="kv-v" id="st-version">v2</div>
-                </div>
-                <div class="kv">
-                  <div class="kv-k">tx_count</div>
-                  <div class="kv-v" id="st-tx">1</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="state-card" style="margin-bottom:0;">
-              <div class="pg-panel-title" style="margin-bottom:0;">
-                <h4>Projector vs Reactor Isolation</h4>
-                <span class="chip" id="proj-status-chip">active · lag 0</span>
-              </div>
-              <div class="state-grid">
-                <div class="kv">
-                  <div class="kv-k">account_balances (SQL)</div>
-                  <div class="kv-v healthy" id="proj-balance">$500</div>
-                </div>
-                <div class="kv">
-                  <div class="kv-k">welcome_email (Reactor)</div>
-                  <div class="kv-v" id="reactor-count">1 sent</div>
-                </div>
-              </div>
-              <div class="mini-actions">
-                <button class="cmd-btn warn-btn" id="btn-corrupt">Corrupt Read Model</button>
-                <button class="cmd-btn accent" id="btn-replay">▶ event-sourcing:replay --reset</button>
-              </div>
+            <div class="matrix-cell">
+              <h3>Multi-driver SQL store</h3>
+              <p>Runs on SQLite, PostgreSQL, and MySQL via <code>laravel::db</code>. Enforces optimistic concurrency with <code>UNIQUE(stream_id, aggregate_version)</code> and retries transient locks.</p>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Tabbed Code Tour -->
-    <section id="examples" class="section section-divider">
-      <div class="section-head">
-        <div class="section-kicker">API Walkthrough</div>
-        <h2>Idiomatic Rust that feels right at home in Laravel.</h2>
-        <p class="section-desc">
-          Every example below compiles against the real crate API — no hidden proc-macro magic,
-          full compiler exhaustiveness, and seamless integration with Laravel's DI container,
-          query builder, queues, and event dispatcher.
-        </p>
-      </div>
-
-      <div class="tour-layout">
-        <div class="tour-sidebar" id="tour-sidebar">
-          <button class="tour-nav-btn active" data-tour="aggregate">
-            <div class="tour-nav-title"><span>1. Aggregate &amp; Events</span><span>→</span></div>
-            <div class="tour-nav-sub">domain_events!, handle(&amp;self), apply</div>
-          </button>
-          <button class="tour-nav-btn" data-tour="projector">
-            <div class="tour-nav-title"><span>2. Projectors</span><span>→</span></div>
-            <div class="tour-nav-sub">Transactional, Sync &amp; Queued modes</div>
-          </button>
-          <button class="tour-nav-btn" data-tour="reactor">
-            <div class="tour-nav-title"><span>3. Reactors &amp; Sagas</span><span>→</span></div>
-            <div class="tour-nav-sub">Side effects, caused_by(), Event Bridge</div>
-          </button>
-          <button class="tour-nav-btn" data-tour="upcasting">
-            <div class="tour-nav-title"><span>4. Upcasting &amp; Snapshots</span><span>→</span></div>
-            <div class="tour-nav-sub">v1 → v2 → v3 chains &amp; SNAPSHOT_VERSION</div>
-          </button>
-          <button class="tour-nav-btn" data-tour="provider">
-            <div class="tour-nav-title"><span>5. Provider &amp; HTTP</span><span>→</span></div>
-            <div class="tour-nav-sub">DI repositories, migrations, retries</div>
-          </button>
-          <button class="tour-nav-btn" data-tour="testing">
-            <div class="tour-nav-title"><span>6. Testing DSL</span><span>→</span></div>
-            <div class="tour-nav-sub">Scenario&lt;A&gt;, TestHarness, contracts</div>
-          </button>
-        </div>
-
-        <div class="code-window">
-          <div class="code-header">
-            <div class="code-tabs">
-              <span class="code-tab active" id="tour-filename">src/domain/bank_account.rs</span>
+          <div class="matrix-row">
+            <div class="matrix-cat">Read models &amp; side effects</div>
+            <div class="matrix-cell">
+              <h3>Three projection modes</h3>
+              <p>Run projectors atomically inside the append DB transaction (<code>Transactional</code>), post-commit in-process (<code>Sync</code>), or asynchronously on Laravel queue workers (<code>Queued</code>).</p>
             </div>
-            <button class="copy-btn" data-copy-target="tour-code">Copy</button>
-          </div>
-          <pre class="code-body" id="tour-code"></pre>
-        </div>
-      </div>
-    </section>
-
-    <div class="hatch-band" aria-hidden="true"></div>
-
-    <!-- Commit Pipeline Architecture -->
-    <section id="architecture" class="section section-divider">
-      <div class="section-head">
-        <div class="section-kicker">Commit Lifecycle</div>
-        <h2>Strict transactional boundaries from command to read model.</h2>
-        <p class="section-desc">
-          Every write flows through a single deterministic pipeline instrumented with
-          OpenTelemetry-ready <code>tracing</code> spans — automatically visible in Laravel
-          observability tools.
-        </p>
-      </div>
-
-      <div class="pipeline">
-        <div class="pipe-step">
-          <div class="pipe-num">01 · HYDRATE</div>
-          <h4>Load &amp; Upcast</h4>
-          <p>
-            Loads the latest valid snapshot matching <code>SNAPSHOT_VERSION</code>, reads tail
-            events, and runs fixed-point <code>UpcasterChain</code>.
-          </p>
-          <div class="pipe-pills">
-            <span class="chip">SnapshotStore</span>
-            <span class="chip">UpcasterChain</span>
-          </div>
-        </div>
-
-        <div class="pipe-step">
-          <div class="pipe-num">02 · DECIDE</div>
-          <h4>Pure Validation</h4>
-          <p>
-            Calls <code>Aggregate::handle(&amp;self, cmd)</code>. Business violations return typed
-            <code>Error::Domain</code> with zero mutation or I/O.
-          </p>
-          <div class="pipe-pills">
-            <span class="chip">&amp;self immutable</span>
-            <span class="chip">422 Domain</span>
-          </div>
-        </div>
-
-        <div class="pipe-step tx-step">
-          <div class="pipe-num">03 · ATOMIC TX</div>
-          <h4>Append + Tx Projectors</h4>
-          <p>
-            Verifies <code>ExpectedVersion</code>, inserts into <code>stored_events</code>, and runs
-            <code>Transactional</code> projectors &amp; checkpoints in one DB transaction.
-          </p>
-          <div class="pipe-pills">
-            <span class="chip">UNIQUE lock</span>
-            <span class="chip">409 Conflict</span>
-          </div>
-        </div>
-
-        <div class="pipe-step">
-          <div class="pipe-num">04 · POST-COMMIT</div>
-          <h4>Sync &amp; Queued Fan-Out</h4>
-          <p>
-            Runs <code>Sync</code> projectors &amp; reactors, dispatches lightweight sequence-ID
-            <code>RunQueuedProjector</code> &amp; <code>RunQueuedReactor</code> jobs.
-          </p>
-          <div class="pipe-pills">
-            <span class="chip">laravel::queue</span>
-            <span class="chip">Idempotent</span>
-          </div>
-        </div>
-
-        <div class="pipe-step">
-          <div class="pipe-num">05 · BROADCAST</div>
-          <h4>Snapshots &amp; Event Bus</h4>
-          <p>
-            Writes interval snapshots if <code>SnapshotPolicy</code> triggers and bridges typed
-            <code>EventEnvelope&lt;E&gt;</code> onto <code>laravel::event</code> &amp; Reverb.
-          </p>
-          <div class="pipe-pills">
-            <span class="chip">laravel::event</span>
-            <span class="chip">OTel Spans</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Artisan CLI Preview -->
-    <section id="cli" class="section section-divider">
-      <div class="section-head">
-        <div class="section-kicker">Artisan Console</div>
-        <h2>Five operational commands registered out of the box.</h2>
-        <p class="section-desc">
-          Inspect event streams, check projector lag, dry-run or reset replays, and prune old
-          snapshots straight from the terminal — with <code>--json</code> output for scripts and agents.
-        </p>
-      </div>
-
-      <div class="terminal-shell">
-        <div class="terminal-bar">
-          <div class="code-tabs" id="cli-tabs">
-            <button class="code-tab active" data-cli="status">event-sourcing:status</button>
-            <button class="code-tab" data-cli="replay">event-sourcing:replay</button>
-            <button class="code-tab" data-cli="list">event-sourcing:list</button>
-            <button class="code-tab" data-cli="reset">event-sourcing:reset</button>
-            <button class="code-tab" data-cli="snapshots">event-sourcing:snapshots</button>
-          </div>
-          <div class="term-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-        </div>
-        <pre class="term-output" id="cli-output"></pre>
-      </div>
-    </section>
-
-    <!-- Configuration & Schema Reference -->
-    <section id="reference" class="section section-divider">
-      <div class="section-head">
-        <div class="section-kicker">Reference</div>
-        <h2>Typed configuration &amp; multi-driver SQL schema.</h2>
-        <p class="section-desc">
-          Loaded automatically via <code>#[derive(laravel::config::Section)]</code> and provisioned
-          with either <code>.with_migrations()</code> or <code>laravel_rust_event_sourcing::tables!()</code>.
-        </p>
-      </div>
-
-      <div class="ref-grid">
-        <div class="table-card">
-          <div class="table-card-head">
-            <h3>EventSourcingConfig (Environment Variables)</h3>
-            <span class="chip">#[derive(Section)]</span>
-          </div>
-          <table class="ref-table">
-            <thead>
-              <tr>
-                <th>Variable</th>
-                <th>Default</th>
-                <th>Purpose</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_DRIVER</td>
-                <td class="env-def">database</td>
-                <td>Store backend (<code>database</code> or <code>memory</code>)</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_CONNECTION</td>
-                <td class="env-def">default</td>
-                <td>Optional named Laravel database connection</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_EVENTS_TABLE</td>
-                <td class="env-def">stored_events</td>
-                <td>Append-only domain events table</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_SNAPSHOTS_TABLE</td>
-                <td class="env-def">event_sourcing_snapshots</td>
-                <td>Aggregate state snapshots table</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_CHECKPOINTS_TABLE</td>
-                <td class="env-def">event_sourcing_checkpoints</td>
-                <td>Projector checkpoints &amp; error status table</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_SNAPSHOT_EVERY</td>
-                <td class="env-def">0</td>
-                <td>Default auto-snapshot interval (0 = disabled)</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_REPLAY_CHUNK_SIZE</td>
-                <td class="env-def">500</td>
-                <td>Events fetched per page during replay</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_QUEUE</td>
-                <td class="env-def">default</td>
-                <td>Default queue for async projectors &amp; reactors</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_CAPTURE_CONTEXT</td>
-                <td class="env-def">true</td>
-                <td>Auto-merge <code>laravel::context::all()</code> into metadata</td>
-              </tr>
-              <tr>
-                <td class="env-key">EVENT_SOURCING_DISPATCH_STORED_EVENTS</td>
-                <td class="env-def">false</td>
-                <td>Emit <code>StoredEventCommitted</code> on <code>laravel::event</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:18px;">
-          <div class="table-card">
-            <div class="table-card-head">
-              <h3>SQL Tables (tables!())</h3>
-              <span class="chip">SQLite · PG · MySQL</span>
+            <div class="matrix-cell">
+              <h3>Replay-safe reactors</h3>
+              <p>Emails, webhooks, and sagas run strictly post-commit and never execute during <code>event-sourcing:replay</code>. Link causality with <code>EventMetadata::caused_by</code>.</p>
             </div>
+          </div>
+
+          <div class="matrix-row">
+            <div class="matrix-cat">Evolution &amp; operations</div>
+            <div class="matrix-cell">
+              <h3>Upcasting &amp; snapshots</h3>
+              <p>Fixed-point <code>UpcasterChain</code> upgrades <code>v1 → v2 → v3</code> in any order with cycle protection. Bumping <code>SNAPSHOT_VERSION</code> safely invalidates stale snapshots.</p>
+            </div>
+            <div class="matrix-cell">
+              <h3>Time-travel &amp; testing</h3>
+              <p>Reconstruct state at any version or Laravel-clock timestamp, write zero-DB Given-When-Then specs with <code>Scenario&lt;A&gt;</code>, and operate streams with 5 Artisan commands.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Code Examples (Side-by-side layout matching laravel.com/rust) -->
+        <section id="examples">
+          <div class="sec-head">
+            <h2>Familiar from the first file.</h2>
+            <p>
+              Define your events and aggregate in plain Rust, register a service provider in
+              <code>src/app.rs</code>, and inject <code>Repository&lt;A&gt;</code> straight into Axum handlers.
+            </p>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Pure aggregates.</h3>
+              <p>
+                Declare domain events with <code>domain_events!</code> and implement <code>Aggregate</code>.
+                Because <code>handle</code> borrows <code>&amp;self</code>, invalid commands can never leave
+                half-mutated state behind.
+              </p>
+              <a class="subtle-link" href="#playground">See it run live &rsaquo;</a>
+            </div>
+            <div class="code-frame" data-snippet="aggregate"></div>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Transactional &amp; queued projections.</h3>
+              <p>
+                Build SQL read models with <code>TypedProjector</code>. Use <code>ProjectionMode::Transactional</code>
+                for atomic read-your-writes consistency inside the append transaction, or switch to
+                <code>ProjectionMode::on_queue("projections")</code> for async workers.
+              </p>
+            </div>
+            <div class="code-frame" data-snippet="projector"></div>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Reactors &amp; causation sagas.</h3>
+              <p>
+                <code>TypedReactor</code> handles side effects strictly after commit and is automatically
+                skipped during replays. Chain follow-up commands with <code>EventMetadata::caused_by</code>
+                to preserve correlation and causation IDs.
+              </p>
+            </div>
+            <div class="code-frame" data-snippet="reactor"></div>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Multi-hop upcasting &amp; snapshots.</h3>
+              <p>
+                Keep stored events immutable while schemas evolve. <code>UpcasterChain</code> resolves
+                multi-step migrations regardless of registration order, and <code>SNAPSHOT_VERSION</code>
+                prevents stale deserialization after deploys.
+              </p>
+            </div>
+            <div class="code-frame" data-snippet="upcasting"></div>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Drop-in provider &amp; HTTP DI.</h3>
+              <p>
+                Register <code>EventSourcingServiceProvider</code> once in <code>src/app.rs</code>.
+                Handlers inject <code>Repository&lt;BankAccount&gt;</code> directly, with built-in
+                <code>retry_on_conflict</code> and HTTP status mapping via <code>Error::into_http_error</code>.
+              </p>
+            </div>
+            <div class="code-frame" data-snippet="provider"></div>
+          </div>
+
+          <div class="code-row">
+            <div class="code-row-meta">
+              <h3>Given-When-Then testing.</h3>
+              <p>
+                Verify business invariants synchronously with <code>Scenario&lt;A&gt;</code> — zero database,
+                zero async boilerplate — or exercise full projector, reactor, and replay pipelines in memory
+                with <code>TestHarness</code>.
+              </p>
+            </div>
+            <div class="code-frame" data-snippet="testing"></div>
+          </div>
+        </section>
+
+        <!-- Interactive Event Store & Replay Simulator -->
+        <section id="playground">
+          <div class="sec-head">
+            <h2>Interactive replay &amp; time-travel.</h2>
+            <p>
+              Execute commands against <code>bank_account:acc-1</code>, scrub historical versions via
+              <code>load_at_version</code>, watch automatic snapshots at every 3rd event, corrupt the
+              read model, and run <code>event-sourcing:replay --reset</code> without re-firing the reactor.
+            </p>
+          </div>
+
+          <div class="playground-section">
+            <div class="pg-box">
+              <div class="pg-bar">
+                <div class="pg-actions">
+                  <button class="pg-btn primary" id="btn-dep-250">+ Deposit $250</button>
+                  <button class="pg-btn" id="btn-dep-1000">+ Deposit $1,000</button>
+                  <button class="pg-btn" id="btn-wd-150">− Withdraw $150</button>
+                  <button class="pg-btn" id="btn-overdraw">Overdraw ($9,999)</button>
+                  <button class="pg-btn" id="btn-conflict">Simulate conflict</button>
+                </div>
+                <button class="pg-btn" id="btn-reset-pg">Reset</button>
+              </div>
+
+              <div class="pg-status ok" id="pg-status">
+                <span id="pg-msg">Stream bank_account:acc-1 ready at v2 ($500).</span>
+                <span class="status-tag" id="pg-tag">200 OK</span>
+              </div>
+
+              <div class="pg-grid">
+                <div class="pg-pane">
+                  <div class="pg-pane-head">
+                    <span>stored_events</span>
+                    <span id="pg-stats">2 events · 0 snapshots</span>
+                  </div>
+                  <div class="pg-events" id="pg-events"></div>
+                </div>
+
+                <div class="pg-pane">
+                  <div class="pg-block">
+                    <div class="pg-block-head">
+                      <span>load_at_version</span>
+                      <span class="hl" id="scrub-label">v2 (head)</span>
+                    </div>
+                    <input type="range" class="scrub" id="scrub" min="0" max="2" value="2" />
+                  </div>
+
+                  <div class="pg-block">
+                    <div class="pg-block-head">
+                      <span>AggregateRoot&lt;BankAccount&gt;</span>
+                      <span id="rehydrate-src">replayed 2 events</span>
+                    </div>
+                    <div class="kv-grid">
+                      <div class="kv-cell">
+                        <div class="kv-label">owner</div>
+                        <div class="kv-val" id="st-owner">Nikita</div>
+                      </div>
+                      <div class="kv-cell">
+                        <div class="kv-label">balance</div>
+                        <div class="kv-val ok" id="st-bal">$500</div>
+                      </div>
+                      <div class="kv-cell">
+                        <div class="kv-label">version</div>
+                        <div class="kv-val" id="st-ver">v2</div>
+                      </div>
+                      <div class="kv-cell">
+                        <div class="kv-label">tx_count</div>
+                        <div class="kv-val" id="st-tx">1</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pg-block">
+                    <div class="pg-block-head">
+                      <span>Projector &amp; reactor</span>
+                      <span id="cp-label">checkpoint #2</span>
+                    </div>
+                    <div class="kv-grid" style="margin-bottom:10px;">
+                      <div class="kv-cell">
+                        <div class="kv-label">account_balances</div>
+                        <div class="kv-val ok" id="proj-bal">$500</div>
+                      </div>
+                      <div class="kv-cell">
+                        <div class="kv-label">welcome_email</div>
+                        <div class="kv-val" id="reactor-sent">1 sent</div>
+                      </div>
+                    </div>
+                    <div class="pg-actions">
+                      <button class="pg-btn" id="btn-corrupt">Corrupt read model</button>
+                      <button class="pg-btn primary" id="btn-replay">Run replay --reset</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Commit Lifecycle -->
+        <section id="lifecycle">
+          <div class="sec-head">
+            <h2>Deterministic commit lifecycle.</h2>
+            <p>
+              Every command executes through five explicit stages instrumented with
+              <code>tracing</code> spans for Laravel observability and OpenTelemetry.
+            </p>
+          </div>
+          <div class="pipeline-list">
+            <div class="pipe-row">
+              <div class="pipe-idx">01</div>
+              <div class="pipe-title">Hydrate &amp; upcast</div>
+              <div class="pipe-desc">Loads the newest schema-compatible snapshot from <code>SnapshotStore</code>, reads tail events, and runs fixed-point <code>UpcasterChain</code>.</div>
+            </div>
+            <div class="pipe-row">
+              <div class="pipe-idx">02</div>
+              <div class="pipe-title">Pure decision</div>
+              <div class="pipe-desc">Invokes <code>Aggregate::handle(&amp;self, command)</code>. Invariant failures return typed <code>Error::Domain</code> (HTTP 422) without mutating state.</div>
+            </div>
+            <div class="pipe-row tx">
+              <div class="pipe-idx">03 · TX</div>
+              <div class="pipe-title">Atomic SQL commit</div>
+              <div class="pipe-desc">Checks <code>ExpectedVersion</code>, inserts into <code>stored_events</code>, and runs <code>ProjectionMode::Transactional</code> projectors &amp; checkpoints in one database transaction.</div>
+            </div>
+            <div class="pipe-row">
+              <div class="pipe-idx">04</div>
+              <div class="pipe-title">Post-commit fan-out</div>
+              <div class="pipe-desc">Runs <code>Sync</code> projectors &amp; reactors, and pushes lightweight sequence-ID <code>RunQueuedProjector</code> and <code>RunQueuedReactor</code> jobs to Laravel's queue.</div>
+            </div>
+            <div class="pipe-row">
+              <div class="pipe-idx">05</div>
+              <div class="pipe-title">Snapshots &amp; event bridge</div>
+              <div class="pipe-desc">Persists interval snapshots when <code>SnapshotPolicy</code> fires and dispatches typed <code>EventEnvelope&lt;E&gt;</code> onto <code>laravel::event</code> &amp; Reverb.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Artisan CLI -->
+        <section id="cli">
+          <div class="sec-head">
+            <h2>Artisan commands included.</h2>
+            <p>
+              Registered automatically by <code>EventSourcingServiceProvider</code>. Every inspection
+              command supports <code>--json</code> for scripts and coding agents.
+            </p>
+          </div>
+
+          <div class="cli-wrap">
+            <div class="code-frame">
+              <div class="cli-tabs" id="cli-tabs">
+                <button class="cli-tab active" data-cli="status">event-sourcing:status</button>
+                <button class="cli-tab" data-cli="replay">event-sourcing:replay</button>
+                <button class="cli-tab" data-cli="list">event-sourcing:list</button>
+                <button class="cli-tab" data-cli="reset">event-sourcing:reset</button>
+                <button class="cli-tab" data-cli="snapshots">event-sourcing:snapshots</button>
+              </div>
+              <pre class="cli-pre" id="cli-pre"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- Configuration & Tables Reference -->
+        <section id="config">
+          <div class="sec-head">
+            <h2>Configuration &amp; schema.</h2>
+            <p>
+              Configured via <code>#[derive(laravel::config::Section)]</code>. Tables are provisioned
+              with <code>.with_migrations()</code> or <code>laravel_rust_event_sourcing::tables!()</code>.
+            </p>
+          </div>
+
+          <div class="ref-wrap">
             <table class="ref-table">
               <thead>
                 <tr>
-                  <th>Table</th>
-                  <th>Key Constraints &amp; Indexes</th>
+                  <th>Environment Variable</th>
+                  <th>Default</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>EVENT_SOURCING_DRIVER</td><td class="def">database</td><td>Backend driver (<code>database</code> or <code>memory</code>)</td></tr>
+                <tr><td>EVENT_SOURCING_CONNECTION</td><td class="def">default</td><td>Named Laravel database connection</td></tr>
+                <tr><td>EVENT_SOURCING_EVENTS_TABLE</td><td class="def">stored_events</td><td>Append-only domain events table</td></tr>
+                <tr><td>EVENT_SOURCING_SNAPSHOTS_TABLE</td><td class="def">event_sourcing_snapshots</td><td>Aggregate snapshots table</td></tr>
+                <tr><td>EVENT_SOURCING_CHECKPOINTS_TABLE</td><td class="def">event_sourcing_checkpoints</td><td>Projector checkpoints &amp; failure tracking table</td></tr>
+                <tr><td>EVENT_SOURCING_SNAPSHOT_EVERY</td><td class="def">0</td><td>Default automatic snapshot interval (<code>0</code> = disabled)</td></tr>
+                <tr><td>EVENT_SOURCING_REPLAY_CHUNK_SIZE</td><td class="def">500</td><td>Number of events fetched per replay chunk</td></tr>
+                <tr><td>EVENT_SOURCING_QUEUE</td><td class="def">default</td><td>Default Laravel queue for queued projectors &amp; reactors</td></tr>
+                <tr><td>EVENT_SOURCING_CAPTURE_CONTEXT</td><td class="def">true</td><td>Merge <code>laravel::context::all()</code> into <code>EventMetadata</code></td></tr>
+                <tr><td>EVENT_SOURCING_DISPATCH_STORED_EVENTS</td><td class="def">false</td><td>Emit <code>StoredEventCommitted</code> on <code>laravel::event</code></td></tr>
+              </tbody>
+            </table>
+
+            <table class="ref-table">
+              <thead>
+                <tr>
+                  <th>SQL Table</th>
+                  <th>Primary &amp; Unique Constraints</th>
+                  <th>Indexes</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td class="env-key">stored_events</td>
-                  <td>
-                    <code>id</code> (global sequence PK),
-                    <code>UNIQUE(event_id)</code>,
-                    <code>UNIQUE(stream_id, aggregate_version)</code>,
-                    indexes on <code>(aggregate_type, id)</code>, <code>(event_type, id)</code>, <code>occurred_at</code>
-                  </td>
+                  <td>stored_events</td>
+                  <td><code>id</code> PK · <code>UNIQUE(event_id)</code> · <code>UNIQUE(stream_id, aggregate_version)</code></td>
+                  <td><code>(aggregate_type, id)</code> · <code>(event_type, id)</code> · <code>occurred_at</code></td>
                 </tr>
                 <tr>
-                  <td class="env-key">event_sourcing_snapshots</td>
-                  <td>
-                    <code>UNIQUE(stream_id, aggregate_version)</code>,
-                    <code>snapshot_version</code>,
-                    index on <code>(aggregate_type, aggregate_id)</code>
-                  </td>
+                  <td>event_sourcing_snapshots</td>
+                  <td><code>id</code> PK · <code>UNIQUE(stream_id, aggregate_version)</code></td>
+                  <td><code>(aggregate_type, aggregate_id)</code></td>
                 </tr>
                 <tr>
-                  <td class="env-key">event_sourcing_checkpoints</td>
-                  <td>
-                    <code>PRIMARY KEY(projector)</code>,
-                    <code>last_sequence</code>, <code>status</code>, <code>last_error</code>, <code>updated_at</code>
-                  </td>
+                  <td>event_sourcing_checkpoints</td>
+                  <td><code>PRIMARY KEY(projector)</code></td>
+                  <td>Tracks <code>last_sequence</code>, <code>status</code>, <code>last_error</code></td>
                 </tr>
               </tbody>
             </table>
           </div>
+        </section>
 
-          <div class="table-card">
-            <div class="table-card-head">
-              <h3>Cargo Features</h3>
-              <span class="chip">Rust 1.99+ · Ed. 2024</span>
-            </div>
-            <table class="ref-table">
-              <tbody>
-                <tr>
-                  <td class="env-key">default = []</td>
-                  <td>Core aggregates, in-memory stores, projectors, reactors, upcasting, replay, testing DSL</td>
-                </tr>
-                <tr>
-                  <td class="env-key">database</td>
-                  <td>Enables <code>laravel::db</code> SQL stores, <code>tables!()</code> &amp; <code>.with_migrations()</code></td>
-                </tr>
-                <tr>
-                  <td class="env-key">sqlite / postgres / mysql</td>
-                  <td>Convenience driver features forwarding directly to <code>laravel-rust/database-*</code></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <footer>
+          <span>laravel-rust-event-sourcing · v0.1.0 · MIT License</span>
+          <a href="https://github.com/n7olkachev/laravel-rust-event-sourcing" target="_blank" rel="noreferrer">github.com/n7olkachev/laravel-rust-event-sourcing &rsaquo;</a>
+        </footer>
       </div>
-    </section>
-
-    <footer class="section-divider">
-      <div>
-        <strong style="color:var(--fg);">laravel-rust-event-sourcing</strong>
-        <span style="margin:0 8px;opacity:0.4;">·</span>
-        <span>MIT License · Built for Laravel for Rust</span>
-      </div>
-      <div class="footer-badges">
-        <span class="status-pill">● 15 integration tests + 6 doctests passing</span>
-        <span class="chip">clippy -D warnings: 0</span>
-        <span class="chip">rustdoc -D warnings: 0</span>
-      </div>
-    </footer>
-  </main>
+    </div>
+  </div>
 
   <script>
-    // =========================================================================
-    // Minimal Rust Syntax Highlighter (zero external dependencies, works offline)
-    // =========================================================================
-    const KEYWORDS = new Set([
-      'use', 'pub', 'struct', 'enum', 'impl', 'fn', 'async', 'await', 'let', 'mut',
-      'match', 'if', 'else', 'return', 'const', 'type', 'for', 'in', 'mod', 'where',
-      'ref', 'move', 'true', 'false', 'self', 'Self', 'as', 'loop', 'break', 'continue'
+    const KW = new Set([
+      'use','pub','struct','enum','impl','fn','async','await','let','mut',
+      'match','if','else','return','const','type','for','in','where','true','false','self','Self'
     ]);
 
-    function escapeHtml(s) {
+    function esc(s) {
       return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    function highlightRust(src) {
-      const tokenRe = /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|#\[[^\]]+\]|[a-zA-Z_][a-zA-Z0-9_]*!|\b\d+(?:_\d+)*(?:_i64|_u64|_u32)?\b|\b[a-zA-Z_][a-zA-Z0-9_]*\b)/g;
-      let out = '';
-      let last = 0;
-      let match;
-      while ((match = tokenRe.exec(src)) !== null) {
-        out += escapeHtml(src.slice(last, match.index));
-        const tok = match[0];
-        const nextChar = src[tokenRe.lastIndex] || '';
-        if (tok.startsWith('//')) {
-          out += `<span class="syn-cm">${escapeHtml(tok)}</span>`;
-        } else if (tok.startsWith('"')) {
-          out += `<span class="syn-str">${escapeHtml(tok)}</span>`;
-        } else if (tok.startsWith('#[')) {
-          out += `<span class="syn-attr">${escapeHtml(tok)}</span>`;
-        } else if (tok.endsWith('!')) {
-          out += `<span class="syn-mac">${escapeHtml(tok)}</span>`;
-        } else if (/^\d/.test(tok)) {
-          out += `<span class="syn-num">${escapeHtml(tok)}</span>`;
-        } else if (KEYWORDS.has(tok)) {
-          out += `<span class="syn-kw">${escapeHtml(tok)}</span>`;
-        } else if (/^[A-Z]/.test(tok)) {
-          out += `<span class="syn-ty">${escapeHtml(tok)}</span>`;
-        } else if (nextChar === '(') {
-          out += `<span class="syn-fn">${escapeHtml(tok)}</span>`;
-        } else {
-          out += escapeHtml(tok);
-        }
-        last = tokenRe.lastIndex;
+    function highlightLine(line) {
+      const re = /(\/\/.*$|"(?:\\.|[^"\\])*"|#\[[^\]]+\]|[a-zA-Z_][a-zA-Z0-9_]*!|\b[a-zA-Z_][a-zA-Z0-9_]*\b)/g;
+      let out = '', last = 0, m;
+      while ((m = re.exec(line)) !== null) {
+        out += esc(line.slice(last, m.index));
+        const t = m[0];
+        if (t.startsWith('//')) out += `<span class="s-cm">${esc(t)}</span>`;
+        else if (t.startsWith('"')) out += `<span class="s-str">${esc(t)}</span>`;
+        else if (t.startsWith('#[')) out += `<span class="s-attr">${esc(t)}</span>`;
+        else if (t.endsWith('!')) out += `<span class="s-mac">${esc(t)}</span>`;
+        else if (KW.has(t)) out += `<span class="s-kw">${esc(t)}</span>`;
+        else out += esc(t);
+        last = re.lastIndex;
       }
-      out += escapeHtml(src.slice(last));
-      return out;
+      return out + esc(line.slice(last));
     }
 
-    // =========================================================================
-    // Hero Snippets
-    // =========================================================================
-    const HERO_SNIPPETS = {
-      aggregate: `use laravel_rust_event_sourcing::{domain_events, prelude::*};
+    const SNIPPETS = {
+      aggregate: {
+        file: 'src/domain/account.rs',
+        code: `use laravel_rust_event_sourcing::{domain_events, prelude::*};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct BankAccount {
@@ -1780,11 +1323,11 @@ impl Aggregate for BankAccount {
     type Event = AccountEvent;
     type Error = AccountError;
 
-    // Pure decision: &self cannot mutate without emitting events!
     fn handle(&self, cmd: Self::Command) -> std::result::Result<Vec<Self::Event>, Self::Error> {
         match cmd {
-            AccountCommand::Withdraw { amount } if self.balance < amount =>
-                Err(AccountError::InsufficientFunds { available: self.balance, requested: amount }),
+            AccountCommand::Withdraw { amount } if self.balance < amount => {
+                Err(AccountError::InsufficientFunds { available: self.balance, requested: amount })
+            }
             AccountCommand::Withdraw { amount } => Ok(vec![AccountEvent::Withdrawn { amount }]),
             AccountCommand::Deposit { amount }  => Ok(vec![AccountEvent::Deposited { amount }]),
             AccountCommand::Open { owner }      => Ok(vec![AccountEvent::Opened { owner }]),
@@ -1798,8 +1341,120 @@ impl Aggregate for BankAccount {
             AccountEvent::Withdrawn { amount } => self.balance -= amount,
         }
     }
-}`,
-      provider: `use laravel::Application;
+}`
+      },
+      projector: {
+        file: 'src/projections/balances.rs',
+        code: `use laravel::db::{self, col, values};
+use laravel_rust_event_sourcing::prelude::*;
+
+pub struct AccountBalanceProjector;
+
+impl TypedProjector for AccountBalanceProjector {
+    type Event = AccountEvent;
+
+    fn name(&self) -> &'static str { "account_balances" }
+    fn aggregate_types(&self) -> &'static [&'static str] { &[BankAccount::TYPE] }
+    fn mode(&self) -> ProjectionMode { ProjectionMode::Transactional }
+
+    async fn handle(&self, envelope: &EventEnvelope<AccountEvent>) -> Result<()> {
+        match &envelope.event {
+            AccountEvent::Opened { owner } => {
+                db::table("account_balances")
+                    .insert(values! {
+                        account_id: envelope.aggregate_id.as_str(),
+                        owner: owner.as_str(),
+                        balance: 0_i64,
+                    })
+                    .await?;
+            }
+            AccountEvent::Deposited { amount } => {
+                let current: i64 = db::table("account_balances")
+                    .select(["balance"])
+                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
+                    .first().await?.unwrap_or(0);
+                db::table("account_balances")
+                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
+                    .update(values! { balance: current + *amount })
+                    .await?;
+            }
+            AccountEvent::Withdrawn { amount } => {
+                let current: i64 = db::table("account_balances")
+                    .select(["balance"])
+                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
+                    .first().await?.unwrap_or(0);
+                db::table("account_balances")
+                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
+                    .update(values! { balance: current - *amount })
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn reset(&self) -> Result<()> {
+        db::table("account_balances").delete().await?;
+        Ok(())
+    }
+}`
+      },
+      reactor: {
+        file: 'src/reactors/welcome.rs',
+        code: `use laravel_rust_event_sourcing::prelude::*;
+
+pub struct WelcomeBonusSaga {
+    engine: EventSourcingEngine,
+}
+
+impl TypedReactor for WelcomeBonusSaga {
+    type Event = AccountEvent;
+
+    fn name(&self) -> &'static str { "welcome_bonus_saga" }
+    fn aggregate_types(&self) -> &'static [&'static str] { &[BankAccount::TYPE] }
+    fn event_types(&self) -> &'static [&'static str] { &["account.opened"] }
+    fn mode(&self) -> ReactionMode { ReactionMode::on_queue("sagas") }
+
+    async fn handle(&self, envelope: &EventEnvelope<AccountEvent>) -> Result<()> {
+        let rewards = self.engine.repository::<RewardLedger>();
+
+        // Inherits correlation_id and sets causation_id = envelope.event_id
+        rewards
+            .execute_with(&envelope.aggregate_id, RewardCommand::Grant(500))
+            .metadata(EventMetadata::new().caused_by(envelope))
+            .retry_on_conflict(3)
+            .await?;
+
+        Ok(())
+    }
+}`
+      },
+      upcasting: {
+        file: 'src/domain/upcasters.rs',
+        code: `use laravel_rust_event_sourcing::prelude::*;
+use serde_json::json;
+
+pub fn register_upcasters(p: EventSourcingServiceProvider) -> EventSourcingServiceProvider {
+    p
+        // Rename legacy v1 event to v2
+        .upcaster(UpcasterFn::rename("account.created", "account.opened", 1, 2, |payload| {
+            let holder = payload["holder"].as_str().unwrap_or("Unknown");
+            Ok(json!({ "Opened": { "owner": holder } }))
+        }))
+        // Backfill currency field in v3 (order-independent fixed-point chain)
+        .upcaster(UpcasterFn::new("account.opened", 2, 3, |mut payload| {
+            if let Some(obj) = payload["Opened"].as_object_mut() {
+                obj.entry("currency").or_insert_with(|| json!("USD"));
+            }
+            Ok(payload)
+        }))
+}
+
+// Bump SNAPSHOT_VERSION to safely invalidate older snapshots on deploy:
+// const SNAPSHOT_VERSION: u32 = 2;`
+      },
+      provider: {
+        file: 'src/app.rs',
+        code: `use laravel::{Application, container::Inject, http::{Json, Path}};
 use laravel_rust_event_sourcing::prelude::*;
 
 pub fn configure() -> laravel::foundation::ApplicationBuilder {
@@ -1807,45 +1462,32 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
         .with_providers(|providers| {
             providers.add(
                 EventSourcingServiceProvider::new()
-                    // Built-in migration for stored_events, snapshots & checkpoints
                     .with_migrations()
-                    // Register Inject<Repository<BankAccount>> with auto-snapshots
                     .aggregate_with_snapshots::<BankAccount>(SnapshotPolicy::every(50))
-                    // Atomic read-your-writes inside the event append transaction
                     .transactional_projector(AccountBalanceProjector)
-                    // Side-effecting reactor on a Laravel queue (never runs on replay!)
-                    .queued_reactor(SendWelcomeEmailReactor, "emails")
-                    // Multi-hop schema migration
-                    .upcaster(AccountOpenedV1ToV2)
-                    // Bridge committed events to laravel::event & Reverb
+                    .queued_reactor(WelcomeBonusSaga::new(), "sagas")
                     .bridge_aggregate::<BankAccount>(),
             );
         })
-}`,
-      handler: `use laravel::container::Inject;
-use laravel::http::{Json, Path};
-use laravel_rust_event_sourcing::prelude::*;
+}
 
-pub async fn deposit(
+async fn deposit(
     accounts: Inject<Repository<BankAccount>>,
-    Path(account_id): Path<String>,
+    Path(id): Path<String>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    // Loads latest snapshot + tail events, validates invariants, commits
-    // atomically, and retries automatically on concurrent write conflicts.
     let committed = accounts
-        .execute_with(&account_id, AccountCommand::Deposit { amount: 500 })
+        .execute_with(&id, AccountCommand::Deposit { amount: 500 })
         .metadata(EventMetadata::new().with_actor("user-42"))
         .retry_on_conflict(3)
         .await
-        .map_err(Error::into_http_error)?; // 409 Conflict / 422 Domain / 500
+        .map_err(Error::into_http_error)?;
 
-    Ok(Json(serde_json::json!({
-        "account_id": committed.aggregate_id,
-        "version": committed.version.as_u64(),
-        "events_recorded": committed.len(),
-    })))
-}`,
-      test: `use laravel_rust_event_sourcing::testing::Scenario;
+    Ok(Json(serde_json::json!({ "version": committed.version.as_u64() })))
+}`
+      },
+      testing: {
+        file: 'tests/account_test.rs',
+        code: `use laravel_rust_event_sourcing::testing::Scenario;
 
 #[test]
 fn cannot_overdraw_account() {
@@ -1862,622 +1504,248 @@ fn cannot_overdraw_account() {
         assert_eq!(account.balance, 100);
     });
 }`
-    };
-
-    // =========================================================================
-    // Full Code Tour Snippets
-    // =========================================================================
-    const TOUR_SNIPPETS = {
-      aggregate: {
-        file: 'src/domain/bank_account.rs',
-        code: `use laravel_rust_event_sourcing::{domain_events, prelude::*};
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BankAccount {
-    pub opened: bool,
-    pub owner: String,
-    pub balance: i64,
-}
-
-#[derive(Debug, Clone)]
-pub enum AccountCommand {
-    Open { owner: String },
-    Deposit { amount: i64 },
-    Withdraw { amount: i64 },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AccountEvent {
-    Opened { owner: String },
-    Deposited { amount: i64 },
-    Withdrawn { amount: i64 },
-    Closed,
-}
-
-// Declarative macro supports struct, tuple, and unit variants + optional @ version
-domain_events!(AccountEvent {
-    Opened { .. }    => "account.opened" @ 2,
-    Deposited { .. } => "account.deposited",
-    Withdrawn { .. } => "account.withdrawn",
-    Closed           => "account.closed",
-});
-
-// Unit-of-work style: execute multiple commands atomically in a single commit
-pub async fn open_and_fund(accounts: &Repository<BankAccount>, id: &str) -> Result<Committed<AccountEvent>> {
-    let mut root = accounts.load(id).await?;
-    root = root.with_metadata(EventMetadata::new().with("channel", "onboarding"));
-    root.execute(AccountCommand::Open { owner: "Nikita".into() }).map_err(Error::domain)?;
-    root.execute(AccountCommand::Deposit { amount: 1_000 }).map_err(Error::domain)?;
-    accounts.save(&mut root).await
-}`
-      },
-      projector: {
-        file: 'src/projections/account_balance.rs',
-        code: `use laravel::db::{self, col, values};
-use laravel_rust_event_sourcing::prelude::*;
-
-pub struct AccountBalanceProjector;
-
-impl TypedProjector for AccountBalanceProjector {
-    type Event = AccountEvent;
-
-    fn name(&self) -> &'static str { "account_balances" }
-
-    // Required filter prevents deserialization mismatches across multiple aggregates
-    fn aggregate_types(&self) -> &'static [&'static str] {
-        &[BankAccount::TYPE]
-    }
-
-    // Transactional: runs inside the SAME SQL transaction as stored_events!
-    // Switch to ProjectionMode::Sync or ProjectionMode::on_queue("projections") anytime.
-    fn mode(&self) -> ProjectionMode {
-        ProjectionMode::Transactional
-    }
-
-    async fn handle(&self, envelope: &EventEnvelope<AccountEvent>) -> Result<()> {
-        match &envelope.event {
-            AccountEvent::Opened { owner } => {
-                db::table("account_balances")
-                    .insert(values! {
-                        account_id: envelope.aggregate_id.as_str(),
-                        owner: owner.as_str(),
-                        balance: 0_i64,
-                    })
-                    .await?;
-            }
-            AccountEvent::Deposited { amount } => {
-                let bal: i64 = db::table("account_balances")
-                    .select(["balance"])
-                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
-                    .first().await?.unwrap_or(0);
-                db::table("account_balances")
-                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
-                    .update(values! { balance: bal + *amount })
-                    .await?;
-            }
-            AccountEvent::Withdrawn { amount } => {
-                let bal: i64 = db::table("account_balances")
-                    .select(["balance"])
-                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
-                    .first().await?.unwrap_or(0);
-                db::table("account_balances")
-                    .filter(col("account_id").eq(envelope.aggregate_id.as_str()))
-                    .update(values! { balance: bal - *amount })
-                    .await?;
-            }
-            AccountEvent::Closed => {}
-        }
-        Ok(())
-    }
-
-    // Invoked automatically during \`event-sourcing:replay --reset\`
-    async fn reset(&self) -> Result<()> {
-        db::table("account_balances").delete().await?;
-        Ok(())
-    }
-}`
-      },
-      reactor: {
-        file: 'src/reactors/onboarding_saga.rs',
-        code: `use laravel_rust_event_sourcing::prelude::*;
-
-/// Reactors execute strictly post-commit and NEVER run during replays.
-/// Ideal for emails, webhooks, notifications, or cross-aggregate sagas.
-pub struct IssueWelcomeBonusSaga {
-    engine: EventSourcingEngine,
-}
-
-impl TypedReactor for IssueWelcomeBonusSaga {
-    type Event = AccountEvent;
-
-    fn name(&self) -> &'static str { "issue_welcome_bonus" }
-
-    fn aggregate_types(&self) -> &'static [&'static str] {
-        &[BankAccount::TYPE]
-    }
-
-    fn event_types(&self) -> &'static [&'static str] {
-        &["account.opened"]
-    }
-
-    fn mode(&self) -> ReactionMode {
-        ReactionMode::on_queue("sagas")
-    }
-
-    async fn handle(&self, envelope: &EventEnvelope<AccountEvent>) -> Result<()> {
-        let rewards = self.engine.repository::<RewardLedger>();
-
-        // Automatically inherits correlation_id and links causation_id = envelope.event_id
-        rewards
-            .execute_with(&envelope.aggregate_id, RewardCommand::GrantSignupBonus(500))
-            .metadata(EventMetadata::new().caused_by(envelope))
-            .retry_on_conflict(3)
-            .await?;
-
-        Ok(())
-    }
-}`
-      },
-      upcasting: {
-        file: 'src/domain/upcasters.rs',
-        code: `use laravel_rust_event_sourcing::prelude::*;
-use serde_json::json;
-
-// UpcasterChain resolves multi-hop migrations (v1 -> v2 -> v3) automatically
-// to a fixed point — regardless of registration order, with cycle protection!
-pub fn configure_upcasters(provider: EventSourcingServiceProvider) -> EventSourcingServiceProvider {
-    provider
-        // Step 1: Rename legacy "account.created" (v1) -> "account.opened" (v2)
-        .upcaster(UpcasterFn::rename(
-            "account.created",
-            "account.opened",
-            1,
-            2,
-            |payload| {
-                let holder = payload["holder"].as_str().unwrap_or("Unknown");
-                Ok(json!({ "Opened": { "owner": holder } }))
-            },
-        ))
-        // Step 2: Backfill default currency field (v2 -> v3)
-        .upcaster(UpcasterFn::new("account.opened", 2, 3, |mut payload| {
-            if let Some(obj) = payload["Opened"].as_object_mut() {
-                obj.entry("currency").or_insert_with(|| json!("USD"));
-            }
-            Ok(payload)
-        }))
-}
-
-// Bump SNAPSHOT_VERSION whenever aggregate fields change — older snapshots are
-// safely ignored and transparently rebuilt from the upcasted event stream!
-impl Aggregate for BankAccount {
-    const TYPE: &'static str = "bank_account";
-    const SNAPSHOT_VERSION: u32 = 2;
-    // ...
-}`
-      },
-      provider: {
-        file: 'src/app.rs & database/migrations/0001_create_event_sourcing_tables.rs',
-        code: `// database/migrations/2026_01_01_000001_create_event_sourcing_tables.rs
-// Or simply call \`.with_migrations()\` on EventSourcingServiceProvider!
-laravel_rust_event_sourcing::tables!();
-
-// src/app.rs
-use laravel::Application;
-use laravel::container::Inject;
-use laravel::http::{Json, Path};
-use laravel_rust_event_sourcing::prelude::*;
-
-pub fn app() -> Application {
-    Application::configure()
-        .with_providers(|providers| {
-            providers.add(
-                EventSourcingServiceProvider::new()
-                    .with_migrations()
-                    .aggregate_with_snapshots::<BankAccount>(SnapshotPolicy::every(50))
-                    .transactional_projector(AccountBalanceProjector)
-                    .queued_projector(AnalyticsProjector, "projections")
-                    .bridge_aggregate::<BankAccount>(),
-            );
-        })
-        .with_routing(|routing, _| {
-            routing.api(|route| {
-                route.post("/accounts/{id}/deposit", deposit_handler);
-                route.get("/accounts/{id}/history", history_handler);
-            });
-        })
-        .create()
-}
-
-async fn history_handler(
-    accounts: Inject<Repository<BankAccount>>,
-    Path(id): Path<String>,
-) -> laravel::Result<Json<serde_json::Value>> {
-    let at_v3 = accounts.load_at_version(&id, Version::new(3)).await?;
-    let events = accounts.events(&id).await?;
-    Ok(Json(serde_json::json!({
-        "balance_at_v3": at_v3.state().balance,
-        "total_events": events.len(),
-    })))
-}`
-      },
-      testing: {
-        file: 'tests/bank_account_test.rs',
-        code: `use laravel_rust_event_sourcing::prelude::*;
-use laravel_rust_event_sourcing::testing::{Scenario, TestHarness, verify_event_store_contract};
-
-#[test]
-fn pure_given_when_then_spec() {
-    Scenario::<BankAccount>::given([
-        AccountEvent::Opened { owner: "Nikita".into() },
-    ])
-    .when_all([
-        AccountCommand::Deposit { amount: 500 },
-        AccountCommand::Withdraw { amount: 120 },
-    ])
-    .then_events([
-        AccountEvent::Deposited { amount: 500 },
-        AccountEvent::Withdrawn { amount: 120 },
-    ])
-    .and_state(|acc| assert_eq!(acc.balance, 380));
-}
-
-#[tokio::test]
-async fn full_pipeline_in_memory_without_database() {
-    let harness = TestHarness::builder()
-        .projector(InMemoryBalanceProjector::default())
-        .reactor(WelcomeEmailReactor::default())
-        .build();
-
-    let accounts = harness.repository_with_snapshots::<BankAccount>(SnapshotPolicy::every(3));
-    accounts.execute("acc-1", AccountCommand::Open { owner: "Ada".into() }).await.unwrap();
-
-    // Replay rebuilds projectors deterministically without re-running reactors
-    let report = harness.engine().replay().reset(true).run().await.unwrap();
-    assert_eq!(report.events_handled, 1);
-
-    // Reusable contract verifier for any custom EventStore implementation
-    verify_event_store_contract(harness.event_store()).await;
-}`
       }
     };
 
-    // =========================================================================
-    // Artisan CLI Outputs
-    // =========================================================================
-    const CLI_OUTPUTS = {
-      status: `<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:status</span>
-<span class="t-info">●</span> Event Store: 148 events across 19 streams (head sequence: 148, snapshots: 6)
-Aggregate types: bank_account, reward_ledger
-
-┌──────────────────┬───────────────┬────────┬────────────┬─────────┬────────────┐
-│ Projector        │ Mode          │ Status │ Checkpoint │ Pending │ Last Error │
-├──────────────────┼───────────────┼────────┼────────────┼─────────┼────────────┤
-│ account_balances │ transactional │ <span class="t-ok">active</span> │ 148        │ 0       │ -          │
-│ wallet_analytics │ queued        │ <span class="t-ok">active</span> │ 145        │ 3       │ -          │
-│ global_audit_log │ sync          │ <span class="t-ok">active</span> │ 148        │ 0       │ -          │
-└──────────────────┴───────────────┴────────┴────────────┴─────────┴────────────┘
-Reactors: send_welcome_email, issue_welcome_bonus`,
-
-      replay: `<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:replay --projector account_balances --reset --chunk 250</span>
-<span class="t-ok">◆</span> Replay complete for [account_balances]: scanned 148 events (112 handled) across 1 chunk(s) up to sequence 148 in 4ms.
-
-<span class="t-muted"># Catch up a lagging queued projector from its last checkpoint without resetting:</span>
-<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:replay --projector wallet_analytics --from-checkpoint --dry-run</span>
-<span class="t-ok">◆</span> Dry-run complete for [wallet_analytics]: scanned 3 events (3 handled) across 1 chunk(s) up to sequence 148 in 1ms.`,
-
-      list: `<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:list --stream bank_account:acc-1 --payload</span>
-┌─────┬────────────────────┬────┬────────────────────────┬──────────────────────────┬────────────────────────────────────────┐
-│ Seq │ Stream             │ Ver│ Event                  │ Occurred At              │ Payload                                │
-├─────┼────────────────────┼────┼────────────────────────┼──────────────────────────┼────────────────────────────────────────┤
-│ 1   │ bank_account:acc-1 │ v1 │ account.opened (v2)    │ 2026-12-02T09:15:00Z     │ {"Opened":{"owner":"Nikita"}}          │
-│ 2   │ bank_account:acc-1 │ v2 │ account.deposited (v1) │ 2026-12-02T09:16:12Z     │ {"Deposited":{"amount":500}}           │
-│ 3   │ bank_account:acc-1 │ v3 │ account.withdrawn (v1) │ 2026-12-02T09:18:45Z     │ {"Withdrawn":{"amount":120}}           │
-└─────┴────────────────────┴────┴────────────────────────┴──────────────────────────┴────────────────────────────────────────┘`,
-
-      reset: `<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:reset --projector account_balances --clear-read-model</span>
-<span class="t-ok">◆</span> Reset 1 projector(s): account_balances
-
-<span class="t-muted"># Or reset every registered projector at once:</span>
-<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:reset --all</span>
-<span class="t-ok">◆</span> Reset 3 projector(s): account_balances, wallet_analytics, global_audit_log`,
-
-      snapshots: `<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:snapshots --stream bank_account:acc-1</span>
-<span class="t-info">●</span> Latest snapshot for \`bank_account:acc-1\`: aggregate version 100, snapshot schema v2, created at 2026-12-02T10:02:11Z
-
-<span class="t-prompt">$</span> <span class="t-cmd">laravel event-sourcing:snapshots --stream bank_account:acc-1 --prune --keep 1</span>
-<span class="t-ok">◆</span> Pruned 1 snapshot(s) for stream \`bank_account:acc-1\` (kept latest 1).`
-    };
-
-    // =========================================================================
-    // Initialize Code Blocks & Tabs
-    // =========================================================================
-    const heroCodeEl = document.getElementById('hero-code');
-    function setHeroTab(key) {
-      heroCodeEl.innerHTML = highlightRust(HERO_SNIPPETS[key]);
-      heroCodeEl.dataset.raw = HERO_SNIPPETS[key];
-      document.querySelectorAll('#hero-tabs .code-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.hero === key);
-      });
-    }
-    document.querySelectorAll('#hero-tabs .code-tab').forEach(btn => {
-      btn.addEventListener('click', () => setHeroTab(btn.dataset.hero));
-    });
-    setHeroTab('aggregate');
-
-    const tourCodeEl = document.getElementById('tour-code');
-    const tourFileEl = document.getElementById('tour-filename');
-    function setTourTab(key) {
-      const item = TOUR_SNIPPETS[key];
-      tourFileEl.textContent = item.file;
-      tourCodeEl.innerHTML = highlightRust(item.code);
-      tourCodeEl.dataset.raw = item.code;
-      document.querySelectorAll('#tour-sidebar .tour-nav-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tour === key);
-      });
-    }
-    document.querySelectorAll('#tour-sidebar .tour-nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => setTourTab(btn.dataset.tour));
-    });
-    setTourTab('aggregate');
-
-    const cliOutputEl = document.getElementById('cli-output');
-    function setCliTab(key) {
-      cliOutputEl.innerHTML = CLI_OUTPUTS[key];
-      document.querySelectorAll('#cli-tabs .code-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.cli === key);
-      });
-    }
-    document.querySelectorAll('#cli-tabs .code-tab').forEach(btn => {
-      btn.addEventListener('click', () => setCliTab(btn.dataset.cli));
-    });
-    setCliTab('status');
-
-    // Copy buttons
-    document.querySelectorAll('.copy-btn').forEach(btn => {
+    // Render all code frames with crisp line numbers
+    document.querySelectorAll('.code-frame[data-snippet]').forEach(frame => {
+      const { file, code } = SNIPPETS[frame.dataset.snippet];
+      const rows = code.split('\n').map((line, i) =>
+        `<div class="code-line"><span class="ln">${i + 1}</span><span class="lc">${highlightLine(line)}</span></div>`
+      ).join('');
+      frame.innerHTML = `
+        <div class="code-frame-head">
+          <span class="code-filename">&lt;/&gt; ${esc(file)}</span>
+          <button class="code-copy" type="button">Copy</button>
+        </div>
+        <div class="code-scroll"><div class="code-lines">${rows}</div></div>
+      `;
+      const btn = frame.querySelector('.code-copy');
       btn.addEventListener('click', async () => {
-        const target = document.getElementById(btn.dataset.copyTarget);
-        const text = target.dataset.raw || target.textContent;
         try {
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(code);
           btn.textContent = 'Copied';
           btn.classList.add('copied');
-          setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+          setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
         } catch {}
       });
     });
 
-    document.getElementById('copy-dep-btn').addEventListener('click', async function() {
-      const snippet = 'laravel-rust-event-sourcing = { version = "0.1", features = ["database"] }';
+    // Hero copy command
+    document.getElementById('hero-copy-cmd').addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(snippet);
-        const span = this.querySelector('span:nth-child(2)');
-        const prev = span.textContent;
-        span.textContent = 'Copied Cargo.toml line!';
-        setTimeout(() => { span.textContent = prev; }, 1600);
+        await navigator.clipboard.writeText('cargo add laravel-rust-event-sourcing -F database');
+        const lbl = document.getElementById('hero-copy-label');
+        const prev = lbl.innerHTML;
+        lbl.textContent = 'Copied';
+        setTimeout(() => { lbl.innerHTML = prev; }, 1400);
       } catch {}
     });
 
     // Theme toggle
-    const themeBtn = document.getElementById('theme-toggle');
-    themeBtn.addEventListener('click', () => {
+    document.getElementById('theme-toggle').addEventListener('click', () => {
       const root = document.documentElement;
       const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
       root.classList.toggle('dark', next === 'dark');
     });
 
-    // =========================================================================
-    // Interactive Event Store & Time-Travel Replay Simulator
-    // =========================================================================
-    const SNAPSHOT_INTERVAL = 3;
-    let state = {
-      events: [],
-      snapshots: new Set(),
-      projectedBalance: 0,
-      corrupted: false,
-      emailsSent: 0,
-      scrubVersion: 0,
-      replaying: false
-    };
+    // Active left-rail scroll spy
+    const sections = ['overview', 'examples', 'playground', 'lifecycle', 'cli', 'config']
+      .map(id => document.getElementById(id));
+    const railLinks = Array.from(document.querySelectorAll('.rail-link'));
+    window.addEventListener('scroll', () => {
+      let current = 'overview';
+      for (const sec of sections) {
+        if (sec && sec.getBoundingClientRect().top <= 140) current = sec.id;
+      }
+      railLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + current));
+    }, { passive: true });
 
-    function seedPlayground() {
-      state = {
+    // Artisan CLI outputs
+    const CLI = {
+      status: `<span class="c-p">$</span> laravel event-sourcing:status
+Event Store: 148 events across 19 streams (head sequence: 148, snapshots: 6)
+Aggregate types: bank_account, reward_ledger
+
+┌──────────────────┬───────────────┬────────┬────────────┬─────────┬────────────┐
+│ Projector        │ Mode          │ Status │ Checkpoint │ Pending │ Last Error │
+├──────────────────┼───────────────┼────────┼────────────┼─────────┼────────────┤
+│ account_balances │ transactional │ <span class="c-ok">active</span> │ 148        │ 0       │ -          │
+│ wallet_analytics │ queued        │ <span class="c-ok">active</span> │ 145        │ 3       │ -          │
+│ global_audit_log │ sync          │ <span class="c-ok">active</span> │ 148        │ 0       │ -          │
+└──────────────────┴───────────────┴────────┴────────────┴─────────┴────────────┘
+Reactors: send_welcome_email, welcome_bonus_saga`,
+      replay: `<span class="c-p">$</span> laravel event-sourcing:replay --projector account_balances --reset --chunk 250
+<span class="c-ok">◆</span> Replay complete for [account_balances]: scanned 148 events (112 handled) across 1 chunk(s) up to sequence 148 in 4ms.
+
+<span class="c-dim"># Catch up a lagging queued projector without resetting</span>
+<span class="c-p">$</span> laravel event-sourcing:replay --projector wallet_analytics --from-checkpoint --dry-run
+<span class="c-ok">◆</span> Dry-run complete for [wallet_analytics]: scanned 3 events (3 handled) across 1 chunk(s) up to sequence 148 in 1ms.`,
+      list: `<span class="c-p">$</span> laravel event-sourcing:list --stream bank_account:acc-1 --payload
+┌─────┬────────────────────┬────┬────────────────────────┬──────────────────────┬──────────────────────────────────┐
+│ Seq │ Stream             │ Ver│ Event                  │ Occurred At          │ Payload                          │
+├─────┼────────────────────┼────┼────────────────────────┼──────────────────────┼──────────────────────────────────┤
+│ 1   │ bank_account:acc-1 │ v1 │ account.opened (v2)    │ 2026-12-02T09:15:00Z │ {"Opened":{"owner":"Nikita"}}    │
+│ 2   │ bank_account:acc-1 │ v2 │ account.deposited (v1) │ 2026-12-02T09:16:12Z │ {"Deposited":{"amount":500}}     │
+│ 3   │ bank_account:acc-1 │ v3 │ account.withdrawn (v1) │ 2026-12-02T09:18:45Z │ {"Withdrawn":{"amount":120}}     │
+└─────┴────────────────────┴────┴────────────────────────┴──────────────────────┴──────────────────────────────────┘`,
+      reset: `<span class="c-p">$</span> laravel event-sourcing:reset --projector account_balances --clear-read-model
+<span class="c-ok">◆</span> Reset 1 projector(s): account_balances`,
+      snapshots: `<span class="c-p">$</span> laravel event-sourcing:snapshots --stream bank_account:acc-1
+Latest snapshot for \`bank_account:acc-1\`: aggregate version 100, snapshot schema v2, created at 2026-12-02T10:02:11Z
+
+<span class="c-p">$</span> laravel event-sourcing:snapshots --stream bank_account:acc-1 --prune --keep 1
+<span class="c-ok">◆</span> Pruned 1 snapshot(s) for stream \`bank_account:acc-1\` (kept latest 1).`
+    };
+    const cliPre = document.getElementById('cli-pre');
+    function setCli(k) {
+      cliPre.innerHTML = CLI[k];
+      document.querySelectorAll('#cli-tabs .cli-tab').forEach(b => b.classList.toggle('active', b.dataset.cli === k));
+    }
+    document.querySelectorAll('#cli-tabs .cli-tab').forEach(b => b.addEventListener('click', () => setCli(b.dataset.cli)));
+    setCli('status');
+
+    // Interactive Playground
+    const SNAP_EVERY = 3;
+    let pg = {};
+    const fmt = (n) => n < 0 ? `-$${Math.abs(n).toLocaleString()}` : `$${n.toLocaleString()}`;
+
+    function initPg() {
+      pg = {
         events: [
-          { seq: 1, ver: 1, type: 'account.opened', payload: { owner: 'Nikita', currency: 'USD' }, actor: 'user-42', corr: 'req-01a' },
-          { seq: 2, ver: 2, type: 'account.deposited', payload: { amount: 500, reference: 'initial-funding' }, actor: 'user-42', corr: 'req-01b' }
+          { seq: 1, ver: 1, type: 'account.opened', payload: { owner: 'Nikita', currency: 'USD' } },
+          { seq: 2, ver: 2, type: 'account.deposited', payload: { amount: 500, reference: 'initial' } }
         ],
-        snapshots: new Set(),
-        projectedBalance: 500,
+        snaps: new Set(),
+        projBal: 500,
         corrupted: false,
-        emailsSent: 1,
-        scrubVersion: 2,
+        emails: 1,
+        scrub: 2,
         replaying: false
       };
-      setBanner('ok', 'Initialized stream `bank_account:acc-1` at v2 ($500) · SendWelcomeEmailReactor fired once.', 'HTTP 200 · Ok');
-      renderPlayground();
+      setPgStatus('ok', 'Stream bank_account:acc-1 initialized at v2 ($500).', '200 OK');
+      renderPg();
     }
 
-    function foldUntil(maxVer) {
-      let acc = { opened: false, owner: '-', balance: 0, txCount: 0, version: 0 };
-      let snapUsed = null;
-      for (const sv of state.snapshots) {
-        if (sv <= maxVer && (snapUsed === null || sv > snapUsed)) snapUsed = sv;
-      }
-      for (const ev of state.events) {
-        if (ev.ver > maxVer) break;
-        acc.version = ev.ver;
-        if (ev.type === 'account.opened') {
-          acc.opened = true;
-          acc.owner = ev.payload.owner;
-        } else if (ev.type === 'account.deposited') {
-          acc.balance += ev.payload.amount;
-          acc.txCount += 1;
-        } else if (ev.type === 'account.withdrawn') {
-          acc.balance -= ev.payload.amount;
-          acc.txCount += 1;
-        }
-      }
-      return { acc, snapUsed };
+    function setPgStatus(kind, msg, tag) {
+      const el = document.getElementById('pg-status');
+      el.className = `pg-status ${kind}`;
+      document.getElementById('pg-msg').textContent = msg;
+      document.getElementById('pg-tag').textContent = tag;
     }
 
-    function setBanner(kind, text, code) {
-      const b = document.getElementById('pg-banner');
-      b.className = `pg-banner ${kind}`;
-      document.getElementById('pg-banner-text').textContent = text;
-      document.getElementById('pg-banner-code').textContent = code;
+    function fold(maxVer) {
+      const acc = { owner: '-', balance: 0, tx: 0, ver: 0 };
+      let snap = null;
+      for (const v of pg.snaps) if (v <= maxVer && (snap === null || v > snap)) snap = v;
+      for (const e of pg.events) {
+        if (e.ver > maxVer) break;
+        acc.ver = e.ver;
+        if (e.type === 'account.opened') acc.owner = e.payload.owner;
+        if (e.type === 'account.deposited') { acc.balance += e.payload.amount; acc.tx += 1; }
+        if (e.type === 'account.withdrawn') { acc.balance -= e.payload.amount; acc.tx += 1; }
+      }
+      return { acc, snap };
     }
 
-    function appendEvent(type, payload, bannerText) {
-      const head = state.events.length;
-      const next = head + 1;
-      const ev = {
-        seq: next,
-        ver: next,
-        type,
-        payload,
-        actor: 'user-42',
-        corr: 'req-' + Math.random().toString(16).slice(2, 6)
-      };
-      state.events.push(ev);
-      if (next % SNAPSHOT_INTERVAL === 0) {
-        state.snapshots.add(next);
+    function pushEv(type, payload, msg) {
+      const next = pg.events.length + 1;
+      pg.events.push({ seq: next, ver: next, type, payload });
+      if (next % SNAP_EVERY === 0) pg.snaps.add(next);
+      if (!pg.corrupted) {
+        if (type === 'account.deposited') pg.projBal += payload.amount;
+        if (type === 'account.withdrawn') pg.projBal -= payload.amount;
       }
-      if (!state.corrupted) {
-        if (type === 'account.deposited') state.projectedBalance += payload.amount;
-        if (type === 'account.withdrawn') state.projectedBalance -= payload.amount;
-      }
-      state.scrubVersion = next;
-      const snapNote = state.snapshots.has(next) ? ` · auto-snapshot saved at v${next}` : '';
-      setBanner('ok', `${bannerText}${snapNote}`, `Committed v${next}`);
-      renderPlayground(next);
+      pg.scrub = next;
+      const snapTxt = pg.snaps.has(next) ? ` · snapshot v${next} saved` : '';
+      setPgStatus('ok', `${msg}${snapTxt}`, `Committed v${next}`);
+      renderPg(next);
     }
 
-    function renderPlayground(highlightSeq = null) {
-      const headVer = state.events.length;
-      const slider = document.getElementById('time-slider');
-      slider.max = String(headVer);
-      slider.value = String(state.scrubVersion);
+    function renderPg(highlight = null) {
+      const head = pg.events.length;
+      const slider = document.getElementById('scrub');
+      slider.max = String(head);
+      slider.value = String(pg.scrub);
+      document.getElementById('scrub-label').textContent = pg.scrub === head ? `v${pg.scrub} (head)` : `v${pg.scrub} (time-travel)`;
+      document.getElementById('pg-stats').textContent = `${head} events · ${pg.snaps.size} snapshot${pg.snaps.size === 1 ? '' : 's'}`;
 
-      document.getElementById('scrubber-max').textContent = `v${headVer} (head)`;
-      const isHead = state.scrubVersion === headVer;
-      document.getElementById('scrubber-label').textContent =
-        isHead ? `load_at_version(v${state.scrubVersion}) · HEAD` : `load_at_version(v${state.scrubVersion}) · TIME TRAVEL`;
-
-      document.getElementById('pg-count-chip').textContent =
-        `${headVer} event${headVer === 1 ? '' : 's'} · ${state.snapshots.size} snapshot${state.snapshots.size === 1 ? '' : 's'}`;
-
-      // Render event rows
-      const list = document.getElementById('pg-event-list');
-      list.innerHTML = '';
-      state.events.forEach(ev => {
-        const row = document.createElement('div');
-        row.className = 'event-row'
-          + (ev.ver > state.scrubVersion ? ' future' : '')
-          + (highlightSeq === ev.seq ? ' highlight' : '');
-        const hasSnap = state.snapshots.has(ev.ver);
-        row.innerHTML = `
-          <span class="seq-pill">#${ev.seq} · v${ev.ver}</span>
-          <div>
-            <div class="event-name">${ev.type}</div>
-            <div class="event-payload">${escapeHtml(JSON.stringify(ev.payload))} <span style="opacity:0.55">· corr=${ev.corr}</span></div>
-          </div>
-          <div>${hasSnap ? `<span class="snap-badge">snapshot v${ev.ver}</span>` : ''}</div>
-        `;
-        list.appendChild(row);
-      });
+      const list = document.getElementById('pg-events');
+      list.innerHTML = pg.events.map(e => {
+        const cls = 'ev-item' + (e.ver > pg.scrub ? ' future' : '') + (highlight === e.seq ? ' active-replay' : '');
+        const snap = pg.snaps.has(e.ver) ? `<span class="ev-snap">snapshot</span>` : '';
+        return `<div class="${cls}">
+          <span class="ev-seq">#${e.seq} · v${e.ver}</span>
+          <div><div class="ev-type">${e.type}</div><div class="ev-data">${esc(JSON.stringify(e.payload))}</div></div>
+          <div>${snap}</div>
+        </div>`;
+      }).join('');
       list.scrollTop = list.scrollHeight;
 
-      // Render rehydrated aggregate state at scrubVersion
-      const formatMoney = (n) => n < 0 ? `-$${Math.abs(n).toLocaleString()}` : `$${n.toLocaleString()}`;
-      const { acc, snapUsed } = foldUntil(state.scrubVersion);
+      const { acc, snap } = fold(pg.scrub);
       document.getElementById('st-owner').textContent = acc.owner;
-      document.getElementById('st-balance').textContent = formatMoney(acc.balance);
-      document.getElementById('st-version').textContent = `v${acc.version}`;
-      document.getElementById('st-tx').textContent = String(acc.txCount);
-      document.getElementById('state-source-chip').textContent =
-        snapUsed ? `snap v${snapUsed} + ${state.scrubVersion - snapUsed} tail` : `replayed ${state.scrubVersion} ev`;
+      document.getElementById('st-bal').textContent = fmt(acc.balance);
+      document.getElementById('st-ver').textContent = `v${acc.ver}`;
+      document.getElementById('st-tx').textContent = String(acc.tx);
+      document.getElementById('rehydrate-src').textContent = snap ? `snap v${snap} + ${pg.scrub - snap} tail` : `replayed ${pg.scrub} events`;
 
-      // Projector & Reactor panel
-      const projBalEl = document.getElementById('proj-balance');
-      projBalEl.textContent = formatMoney(state.projectedBalance);
-      projBalEl.className = 'kv-v ' + (state.corrupted ? 'corrupted' : 'healthy');
-      document.getElementById('reactor-count').textContent = `${state.emailsSent} sent`;
-      document.getElementById('proj-status-chip').textContent =
-        state.replaying ? 'replaying...' : state.corrupted ? 'corrupted · run replay' : `active · cp #${headVer}`;
+      const pb = document.getElementById('proj-bal');
+      pb.textContent = fmt(pg.projBal);
+      pb.className = 'kv-val ' + (pg.corrupted ? 'err' : 'ok');
+      document.getElementById('reactor-sent').textContent = `${pg.emails} sent`;
+      document.getElementById('cp-label').textContent = pg.replaying ? 'replaying...' : pg.corrupted ? 'out of sync' : `checkpoint #${head}`;
     }
 
-    document.getElementById('time-slider').addEventListener('input', (e) => {
-      state.scrubVersion = Number(e.target.value);
-      renderPlayground();
+    document.getElementById('scrub').addEventListener('input', e => { pg.scrub = Number(e.target.value); renderPg(); });
+    document.getElementById('btn-dep-250').addEventListener('click', () => !pg.replaying && pushEv('account.deposited', { amount: 250, reference: 'ach' }, 'Deposited $250'));
+    document.getElementById('btn-dep-1000').addEventListener('click', () => !pg.replaying && pushEv('account.deposited', { amount: 1000, reference: 'wire' }, 'Deposited $1,000'));
+    document.getElementById('btn-wd-150').addEventListener('click', () => {
+      if (pg.replaying) return;
+      const { acc } = fold(pg.events.length);
+      if (acc.balance < 150) return setPgStatus('err', `AccountError::InsufficientFunds { available: ${acc.balance}, requested: 150 }`, '422 Domain');
+      pushEv('account.withdrawn', { amount: 150 }, 'Withdrew $150');
     });
-
-    document.getElementById('btn-deposit-250').addEventListener('click', () => {
-      if (state.replaying) return;
-      appendEvent('account.deposited', { amount: 250, reference: 'ach-transfer' }, 'Deposited $250 via Repository::execute');
-    });
-
-    document.getElementById('btn-deposit-1000').addEventListener('click', () => {
-      if (state.replaying) return;
-      appendEvent('account.deposited', { amount: 1000, reference: 'wire-in' }, 'Deposited $1,000 via Repository::execute');
-    });
-
-    document.getElementById('btn-withdraw-150').addEventListener('click', () => {
-      if (state.replaying) return;
-      const { acc } = foldUntil(state.events.length);
-      if (acc.balance < 150) {
-        setBanner('err', `Error::Domain(AccountError::InsufficientFunds { available: ${acc.balance}, requested: 150 }) — 0 events written.`, 'HTTP 422 · Domain Error');
-        return;
-      }
-      appendEvent('account.withdrawn', { amount: 150 }, 'Withdrew $150 via Repository::execute');
-    });
-
     document.getElementById('btn-overdraw').addEventListener('click', () => {
-      if (state.replaying) return;
-      const { acc } = foldUntil(state.events.length);
-      setBanner('err', `Error::Domain(AccountError::InsufficientFunds { available: ${acc.balance}, requested: 9999 }) — state untouched.`, 'HTTP 422 · Rejected');
+      if (pg.replaying) return;
+      const { acc } = fold(pg.events.length);
+      setPgStatus('err', `AccountError::InsufficientFunds { available: ${acc.balance}, requested: 9999 } — 0 events written`, '422 Domain');
     });
-
     document.getElementById('btn-conflict').addEventListener('click', async () => {
-      if (state.replaying) return;
-      const v = state.events.length;
-      setBanner('warn', `ConcurrencyConflict on bank_account:acc-1 (expected v${v}, actual v${v + 1}) — retry_on_conflict(3) reloading...`, 'HTTP 409 · Retrying');
-      await new Promise(r => setTimeout(r, 650));
-      appendEvent('account.deposited', { amount: 100, reference: 'retried-after-conflict' }, 'Recovered after optimistic concurrency conflict (attempt 2/3)');
+      if (pg.replaying) return;
+      const v = pg.events.length;
+      setPgStatus('warn', `ConcurrencyConflict (expected v${v}, actual v${v + 1}) — retry_on_conflict(3) reloading...`, '409 Retrying');
+      await new Promise(r => setTimeout(r, 600));
+      pushEv('account.deposited', { amount: 100, reference: 'retry-ok' }, 'Recovered after optimistic concurrency conflict');
     });
-
     document.getElementById('btn-corrupt').addEventListener('click', () => {
-      if (state.replaying) return;
-      state.corrupted = true;
-      state.projectedBalance = -99999;
-      setBanner('warn', 'Simulated read-model bug: `account_balances` now shows -$99,999 while event store remains immutable.', 'Read Model Corrupted');
-      renderPlayground();
+      if (pg.replaying) return;
+      pg.corrupted = true;
+      pg.projBal = -99999;
+      setPgStatus('warn', 'Simulated projection bug: account_balances is -$99,999 while stored_events is untouched.', 'Out of sync');
+      renderPg();
     });
-
     document.getElementById('btn-replay').addEventListener('click', async () => {
-      if (state.replaying) return;
-      state.replaying = true;
-      state.corrupted = false;
-      state.projectedBalance = 0;
-      setBanner('info', 'Running `event-sourcing:replay --projector account_balances --reset` (reactors disabled)...', 'Replaying...');
-      renderPlayground();
-
-      for (const ev of state.events) {
-        await new Promise(r => setTimeout(r, 260));
-        if (ev.type === 'account.deposited') state.projectedBalance += ev.payload.amount;
-        if (ev.type === 'account.withdrawn') state.projectedBalance -= ev.payload.amount;
-        state.scrubVersion = ev.ver;
-        renderPlayground(ev.seq);
+      if (pg.replaying) return;
+      pg.replaying = true;
+      pg.corrupted = false;
+      pg.projBal = 0;
+      setPgStatus('ok', 'Running event-sourcing:replay --projector account_balances --reset (reactors disabled)...', 'Replaying');
+      renderPg();
+      for (const e of pg.events) {
+        await new Promise(r => setTimeout(r, 220));
+        if (e.type === 'account.deposited') pg.projBal += e.payload.amount;
+        if (e.type === 'account.withdrawn') pg.projBal -= e.payload.amount;
+        pg.scrub = e.ver;
+        renderPg(e.seq);
       }
-
-      state.replaying = false;
-      setBanner('ok', `Replay complete: rebuilt account_balances ($${state.projectedBalance.toLocaleString()}) across ${state.events.length} events · SendWelcomeEmailReactor remained at ${state.emailsSent} sent.`, 'Replay Complete');
-      renderPlayground();
+      pg.replaying = false;
+      setPgStatus('ok', `Rebuilt account_balances (${fmt(pg.projBal)}) across ${pg.events.length} events · welcome_email stayed at ${pg.emails} sent.`, 'Replay complete');
+      renderPg();
     });
+    document.getElementById('btn-reset-pg').addEventListener('click', initPg);
 
-    document.getElementById('btn-reset-demo').addEventListener('click', seedPlayground);
-
-    seedPlayground();
+    initPg();
   </script>
 </body>
 </html>

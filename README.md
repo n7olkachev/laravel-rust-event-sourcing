@@ -20,14 +20,14 @@ Event sourcing and CQRS for [Laravel for Rust](https://laravel.com/rust) — pur
 
 ## Visual Tour
 
+### Idiomatic Rust & Laravel API
+<p align="center">
+  <img alt="Code examples for aggregates, projectors, reactors, upcasting, and testing" src="docs/screenshots/examples.png" width="100%" />
+</p>
+
 ### Interactive Event Store, Snapshots & Time-Travel Replay
 <p align="center">
   <img alt="Interactive event store and time-travel replay simulator" src="docs/screenshots/playground.png" width="100%" />
-</p>
-
-### 5-Stage Commit Lifecycle & Atomic Transaction Boundary
-<p align="center">
-  <img alt="5-stage event sourcing commit pipeline" src="docs/screenshots/pipeline.png" width="100%" />
 </p>
 
 ### Built-In Artisan Console Commands
