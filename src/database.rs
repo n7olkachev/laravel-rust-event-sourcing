@@ -110,6 +110,11 @@ pub async fn create_tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     create_tables_with_names(tx, &TableNames::default()).await
 }
 
+/// Extracts the unqualified table name from an optional `schema.table` path for safe index naming.
+fn unqualified_name(table: &str) -> &str {
+    table.rsplit('.').next().unwrap_or(table)
+}
+
 /// Creates the event sourcing tables with custom [`TableNames`] inside a migration transaction.
 ///
 /// # Errors
@@ -120,6 +125,9 @@ pub async fn create_tables_with_names(
     tables: &TableNames,
 ) -> laravel::Result<()> {
     tables.validate().map_err(laravel::Error::from)?;
+
+    let events_prefix = unqualified_name(&tables.events).to_owned();
+    let snaps_prefix = unqualified_name(&tables.snapshots).to_owned();
 
     tx.schema()
         .create(tables.events.as_str(), |table| {
@@ -135,11 +143,21 @@ pub async fn create_tables_with_names(
             table.long_text("metadata");
             table.timestamp("occurred_at");
 
-            table.unique(["stream_id", "aggregate_version"]);
-            table.index(["aggregate_type", "id"]);
-            table.index(["event_type", "id"]);
-            table.index(["aggregate_type", "aggregate_id", "aggregate_version"]);
-            table.index("occurred_at");
+            table
+                .unique(["stream_id", "aggregate_version"])
+                .name(format!("{events_prefix}_stream_ver_uq"));
+            table
+                .index(["aggregate_type", "id"])
+                .name(format!("{events_prefix}_agg_id_idx"));
+            table
+                .index(["event_type", "id"])
+                .name(format!("{events_prefix}_type_id_idx"));
+            table
+                .index(["aggregate_type", "aggregate_id", "aggregate_version"])
+                .name(format!("{events_prefix}_agg_ver_idx"));
+            table
+                .index("occurred_at")
+                .name(format!("{events_prefix}_occurred_idx"));
         })
         .await?;
 
@@ -154,8 +172,12 @@ pub async fn create_tables_with_names(
             table.long_text("state");
             table.timestamp("created_at");
 
-            table.unique(["stream_id", "aggregate_version"]);
-            table.index(["aggregate_type", "aggregate_id"]);
+            table
+                .unique(["stream_id", "aggregate_version"])
+                .name(format!("{snaps_prefix}_stream_ver_uq"));
+            table
+                .index(["aggregate_type", "aggregate_id"])
+                .name(format!("{snaps_prefix}_agg_idx"));
         })
         .await?;
 
