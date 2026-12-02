@@ -30,6 +30,10 @@ pub enum ProjectionMode {
         /// Optional Laravel queue connection (defaults to `EventSourcingConfig::queue_connection` or app default).
         connection: Option<String>,
     },
+    /// Transactional outbox mode: does zero work during the live commit; events are tailed
+    /// strictly in ascending global sequence order by [`CatchUpWorker`](crate::worker::CatchUpWorker)
+    /// (`laravel event-sourcing:work` or Laravel ticks).
+    CatchUp,
 }
 
 impl ProjectionMode {
@@ -70,6 +74,7 @@ impl ProjectionMode {
             Self::Transactional => "transactional",
             Self::Sync => "sync",
             Self::Queued { .. } => "queued",
+            Self::CatchUp => "catch_up",
         }
     }
 }

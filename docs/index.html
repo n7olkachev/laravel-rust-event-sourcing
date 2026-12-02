@@ -929,12 +929,12 @@
           <div class="matrix-row">
             <div class="matrix-cat">Read models &amp; side effects</div>
             <div class="matrix-cell">
-              <h3>Three projection modes</h3>
-              <p>Run projectors atomically inside the append DB transaction (<code>Transactional</code>), post-commit in-process (<code>Sync</code>), or asynchronously on Laravel queue workers (<code>Queued</code>).</p>
+              <h3>Four projection modes</h3>
+              <p>Run projectors atomically inside the append DB transaction (<code>Transactional</code>), post-commit in-process (<code>Sync</code>), on queue workers (<code>Queued</code>), or via the ordered transactional-outbox worker (<code>CatchUp</code>).</p>
             </div>
             <div class="matrix-cell">
-              <h3>Replay-safe reactors</h3>
-              <p>Emails, webhooks, and sagas run strictly post-commit and never execute during <code>event-sourcing:replay</code>. Link causality with <code>EventMetadata::caused_by</code>.</p>
+              <h3>Reactors &amp; durable workflows</h3>
+              <p>Reactors run strictly post-commit and never during replay. Bridge domain events directly to <code>laravel::workflow</code> with <code>start_workflow</code>, <code>resume_workflow</code>, and <code>cancel_workflow</code>.</p>
             </div>
           </div>
 
@@ -1189,6 +1189,7 @@
                 <button class="cli-tab" data-cli="list">event-sourcing:list</button>
                 <button class="cli-tab" data-cli="reset">event-sourcing:reset</button>
                 <button class="cli-tab" data-cli="snapshots">event-sourcing:snapshots</button>
+                <button class="cli-tab" data-cli="work">event-sourcing:work</button>
               </div>
               <pre class="cli-pre" id="cli-pre"></pre>
             </div>
@@ -1220,6 +1221,7 @@
                 <tr><td>EVENT_SOURCING_EVENTS_TABLE</td><td class="def">stored_events</td><td>Append-only domain events table</td></tr>
                 <tr><td>EVENT_SOURCING_SNAPSHOTS_TABLE</td><td class="def">event_sourcing_snapshots</td><td>Aggregate snapshots table</td></tr>
                 <tr><td>EVENT_SOURCING_CHECKPOINTS_TABLE</td><td class="def">event_sourcing_checkpoints</td><td>Projector checkpoints &amp; failure tracking table</td></tr>
+                <tr><td>EVENT_SOURCING_IDEMPOTENCY_TABLE</td><td class="def">event_sourcing_idempotency</td><td>Command idempotency keys deduplication table</td></tr>
                 <tr><td>EVENT_SOURCING_SNAPSHOT_EVERY</td><td class="def">0</td><td>Default automatic snapshot interval (<code>0</code> = disabled)</td></tr>
                 <tr><td>EVENT_SOURCING_REPLAY_CHUNK_SIZE</td><td class="def">500</td><td>Number of events fetched per replay chunk</td></tr>
                 <tr><td>EVENT_SOURCING_QUEUE</td><td class="def">default</td><td>Default Laravel queue for queued projectors &amp; reactors</td></tr>
@@ -1252,13 +1254,18 @@
                   <td><code>PRIMARY KEY(projector)</code></td>
                   <td>Tracks <code>last_sequence</code>, <code>status</code>, <code>last_error</code></td>
                 </tr>
+                <tr>
+                  <td>event_sourcing_idempotency</td>
+                  <td><code>PRIMARY KEY(idempotency_key)</code></td>
+                  <td><code>stream_id</code> index · atomic multi-event deduplication</td>
+                </tr>
               </tbody>
             </table>
           </div>
         </section>
 
         <footer>
-          <span>laravel-rust-event-sourcing · v0.1.0 · MIT License</span>
+          <span>laravel-rust-event-sourcing · v0.2.0 · MIT License</span>
           <a href="https://github.com/n7olkachev/laravel-rust-event-sourcing" target="_blank" rel="noreferrer">github.com/n7olkachev/laravel-rust-event-sourcing &rsaquo;</a>
         </footer>
       </div>
@@ -1477,12 +1484,16 @@ async fn deposit(
 ) -> laravel::Result<Json<serde_json::Value>> {
     let committed = accounts
         .execute_with(&id, AccountCommand::Deposit { amount: 500 })
+        .idempotency_key("stripe:evt_123")
         .metadata(EventMetadata::new().with_actor("user-42"))
         .retry_on_conflict(3)
         .await
         .map_err(Error::into_http_error)?;
 
-    Ok(Json(serde_json::json!({ "version": committed.version.as_u64() })))
+    Ok(Json(serde_json::json!({
+        "version": committed.version.as_u64(),
+        "deduplicated": committed.deduplicated,
+    })))
 }`
       },
       testing: {
@@ -1596,7 +1607,12 @@ Reactors: send_welcome_email, welcome_bonus_saga`,
 Latest snapshot for \`bank_account:acc-1\`: aggregate version 100, snapshot schema v2, created at 2026-12-02T10:02:11Z
 
 <span class="c-p">$</span> laravel event-sourcing:snapshots --stream bank_account:acc-1 --prune --keep 1
-<span class="c-ok">◆</span> Pruned 1 snapshot(s) for stream \`bank_account:acc-1\` (kept latest 1).`
+<span class="c-ok">◆</span> Pruned 1 snapshot(s) for stream \`bank_account:acc-1\` (kept latest 1).`,
+      work: `<span class="c-p">$</span> laravel event-sourcing:work --once --include-queued
+<span class="c-ok">◆</span> Catch-up pass complete for [account_balances, wallet_analytics]: scanned 18 events (18 handled) in 3ms.
+
+<span class="c-dim"># Or run continuously with distributed cache locks and graceful SIGTERM shutdown</span>
+<span class="c-p">$</span> laravel event-sourcing:work --batch 250 --poll-ms 500`
     };
     const cliPre = document.getElementById('cli-pre');
     function setCli(k) {

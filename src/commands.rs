@@ -8,6 +8,9 @@
 //! - `event-sourcing:list` — inspect stored events with stream/aggregate/type filters
 //! - `event-sourcing:reset` — reset projector checkpoint(s) and optionally clear read models
 //! - `event-sourcing:snapshots` — inspect, prune, or delete persisted snapshots
+//! - `event-sourcing:work` — strictly ordered transactional-outbox catch-up worker
+
+use std::time::Duration;
 
 use laravel::console::{Commands, Console, clap, command};
 use laravel::container::Inject;
@@ -23,7 +26,8 @@ pub fn register(commands: &mut Commands) {
         .add::<ReplayCommand>()
         .add::<ListCommand>()
         .add::<ResetCommand>()
-        .add::<SnapshotsCommand>();
+        .add::<SnapshotsCommand>()
+        .add::<WorkCommand>();
 }
 
 /// Show event store statistics and the checkpoint status/lag of every registered projector.
@@ -436,6 +440,98 @@ impl SnapshotsCommand {
 
         let total = engine.snapshot_store().count().await?;
         console.info(format!("Total persisted snapshots: {total}"));
+        Ok(())
+    }
+}
+
+/// Run the strictly ordered transactional-outbox catch-up worker for projections.
+#[derive(Debug, clap::Parser)]
+#[command(name = "event-sourcing:work")]
+pub struct WorkCommand {
+    /// Only poll the named projector (repeatable; defaults to all `catch_up` projectors).
+    #[arg(long = "projector", value_name = "NAME")]
+    pub projectors: Vec<String>,
+
+    /// Also poll `queued` projectors to heal any events missed during queue outages.
+    #[arg(long)]
+    pub include_queued: bool,
+
+    /// Retry projectors currently marked `failed`.
+    #[arg(long)]
+    pub retry_failed: bool,
+
+    /// Maximum number of stored events fetched per batch.
+    #[arg(long, default_value_t = 250, value_name = "COUNT")]
+    pub batch: usize,
+
+    /// Idle polling interval in milliseconds when running continuously.
+    #[arg(long, default_value_t = 500, value_name = "MS")]
+    pub poll_ms: u64,
+
+    /// Drain all currently pending events once and exit.
+    #[arg(long)]
+    pub once: bool,
+
+    /// Print the catch-up report as JSON (intended for use with `--once`).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[command(long_running)]
+impl WorkCommand {
+    async fn handle(
+        self,
+        console: &mut Console,
+        engine: Inject<EventSourcingEngine>,
+    ) -> laravel::Result<()> {
+        let worker = engine
+            .catch_up()
+            .projectors(self.projectors)
+            .include_queued(self.include_queued)
+            .retry_failed(self.retry_failed)
+            .batch_size(self.batch);
+
+        if self.once {
+            let report = worker.run_once().await?;
+            if self.json {
+                console.line(serde_json::to_string_pretty(&report)?);
+                return Ok(());
+            }
+
+            if report.projectors_polled.is_empty() && report.projectors_skipped_locked.is_empty() {
+                console.info("No catch-up projectors eligible to run.");
+                return Ok(());
+            }
+
+            console.success(format!(
+                "Catch-up pass complete for [{}]: scanned {} events ({} handled) in {}ms.",
+                report.projectors_polled.join(", "),
+                report.events_processed,
+                report.events_handled,
+                report.elapsed_ms,
+            ));
+            for err in &report.errors {
+                console.error(format!(
+                    "Projector `{}` failed at sequence {}: {}",
+                    err.projector, err.sequence, err.message
+                ));
+            }
+            return Ok(());
+        }
+
+        let shutdown = console.trap_shutdown()?;
+        let poll = Duration::from_millis(self.poll_ms.max(25));
+        console.info(format!(
+            "Event sourcing catch-up worker started (poll={}ms, batch={}). Press Ctrl+C to stop.",
+            poll.as_millis(),
+            self.batch.max(1),
+        ));
+
+        let report = worker.run_until(shutdown.wait(), poll).await?;
+        console.info(format!(
+            "Catch-up worker stopped after processing {} events ({} handled).",
+            report.events_processed, report.events_handled
+        ));
         Ok(())
     }
 }

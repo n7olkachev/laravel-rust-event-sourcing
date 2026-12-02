@@ -903,3 +903,279 @@ fn duplicate_projector_and_reactor_names_are_rejected() {
         .unwrap_err();
     assert!(matches!(err, Error::InvalidConfig(_)));
 }
+
+#[tokio::test]
+async fn idempotency_keys_deduplicate_retries_and_reject_cross_stream_reuse() {
+    let projection = BalanceProjection::default();
+    let reactor = WelcomeEmailReactor::default();
+
+    let harness = TestHarness::builder()
+        .projector(projection.clone())
+        .reactor(reactor.clone())
+        .build();
+    let accounts = harness.repository::<BankAccount>();
+
+    // Open account with idempotency key
+    let first_open = accounts
+        .execute_with(
+            "acc-idem-1",
+            AccountCommand::Open {
+                owner: "Grace".into(),
+                currency: "USD".into(),
+            },
+        )
+        .idempotency_key("open-grace-1")
+        .await
+        .unwrap();
+    assert!(!first_open.deduplicated);
+    assert_eq!(first_open.len(), 1);
+    assert_eq!(reactor.call_count.load(Ordering::SeqCst), 1);
+
+    // Retry with same idempotency key on same stream: returns original event, does NOT
+    // re-run reactor or fail with AccountError::AlreadyOpen (wait: if loaded state already
+    // opened, let's test deposit where handle() would succeed and double-charge without idempotency!)
+    let first_dep = accounts
+        .execute_with(
+            "acc-idem-1",
+            AccountCommand::Deposit {
+                amount: 500,
+                reference: "stripe-ch-1".into(),
+            },
+        )
+        .idempotency_key("stripe:ch_1")
+        .await
+        .unwrap();
+    assert!(!first_dep.deduplicated);
+    assert_eq!(first_dep.version, Version::new(2));
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-idem-1"),
+        Some(&500)
+    );
+
+    // Exact retry of the same webhook/command -> deduplicated, balance stays 500 (NOT 1000!)
+    let dup_dep = accounts
+        .execute_with(
+            "acc-idem-1",
+            AccountCommand::Deposit {
+                amount: 500,
+                reference: "stripe-ch-1".into(),
+            },
+        )
+        .idempotency_key("stripe:ch_1")
+        .await
+        .unwrap();
+    assert!(dup_dep.deduplicated);
+    assert_eq!(dup_dep.version, Version::new(2));
+    assert_eq!(dup_dep.events.len(), 1);
+    assert_eq!(dup_dep.events[0].event_id, first_dep.events[0].event_id);
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-idem-1"),
+        Some(&500)
+    );
+    assert_eq!(
+        accounts.load("acc-idem-1").await.unwrap().state().balance,
+        500
+    );
+    harness.assert_event_count(2);
+
+    // Multi-event unit-of-work save_idempotent deduplicates all events atomically
+    let mut root = accounts.load("acc-idem-1").await.unwrap();
+    root.execute(AccountCommand::Deposit {
+        amount: 100,
+        reference: "multi-1".into(),
+    })
+    .unwrap();
+    root.execute(AccountCommand::Deposit {
+        amount: 200,
+        reference: "multi-2".into(),
+    })
+    .unwrap();
+    let multi_first = accounts
+        .save_idempotent(
+            &mut root,
+            ExpectedVersion::Exact(Version::new(2)),
+            Some("batch-key-1"),
+        )
+        .await
+        .unwrap();
+    assert!(!multi_first.deduplicated);
+    assert_eq!(multi_first.len(), 2);
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-idem-1"),
+        Some(&800)
+    );
+
+    let mut root_retry = accounts.load("acc-idem-1").await.unwrap();
+    root_retry
+        .execute(AccountCommand::Deposit {
+            amount: 100,
+            reference: "multi-1".into(),
+        })
+        .unwrap();
+    let multi_dup = accounts
+        .save_idempotent(
+            &mut root_retry,
+            ExpectedVersion::Exact(Version::new(4)),
+            Some("batch-key-1"),
+        )
+        .await
+        .unwrap();
+    assert!(multi_dup.deduplicated);
+    assert_eq!(multi_dup.len(), 2);
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-idem-1"),
+        Some(&800)
+    );
+
+    // Reusing an existing idempotency key on a DIFFERENT stream fails with IdempotencyConflict (409)
+    let cross_err = accounts
+        .execute_with(
+            "acc-idem-2",
+            AccountCommand::Open {
+                owner: "Other".into(),
+                currency: "USD".into(),
+            },
+        )
+        .idempotency_key("stripe:ch_1")
+        .await
+        .unwrap_err();
+    assert!(cross_err.is_idempotency_conflict());
+    assert_eq!(cross_err.into_http_error().status(), 409);
+}
+
+#[tokio::test]
+async fn catch_up_worker_drains_in_order_handles_paused_and_failed_and_shuts_down() {
+    let projection = BalanceProjection::default();
+    let harness = TestHarness::builder()
+        .catch_up_projector(projection.clone())
+        .build();
+    let accounts = harness.repository::<BankAccount>();
+
+    // Committing events does NOT execute CatchUp projector during the write path
+    accounts
+        .execute(
+            "acc-cu",
+            AccountCommand::Open {
+                owner: "Alan".into(),
+                currency: "USD".into(),
+            },
+        )
+        .await
+        .unwrap();
+    accounts
+        .execute(
+            "acc-cu",
+            AccountCommand::Deposit {
+                amount: 300,
+                reference: "d1".into(),
+            },
+        )
+        .await
+        .unwrap();
+    accounts
+        .execute("acc-cu", AccountCommand::Withdraw { amount: 75 })
+        .await
+        .unwrap();
+
+    assert!(projection.balances.lock().unwrap().is_empty());
+    let before = harness.engine().status().await.unwrap();
+    assert_eq!(before.projectors[0].mode, "catch_up");
+    assert_eq!(before.projectors[0].pending_events, 3);
+
+    // Drain in small batches (batch_size = 2) -> strict ascending sequence order!
+    let report = harness
+        .engine()
+        .catch_up()
+        .batch_size(2)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(
+        report.projectors_polled,
+        vec!["account_balances".to_owned()]
+    );
+    assert_eq!(report.events_processed, 3);
+    assert_eq!(report.events_handled, 3);
+    assert!(report.errors.is_empty());
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-cu"),
+        Some(&225)
+    );
+
+    let after = harness.engine().status().await.unwrap();
+    assert_eq!(after.projectors[0].pending_events, 0);
+    assert_eq!(after.projectors[0].last_sequence, Sequence::new(3));
+
+    // Simulate failure on next event -> marks checkpoint Failed and records error
+    *projection.fail_on_reference.lock().unwrap() = Some("poison".into());
+    accounts
+        .execute(
+            "acc-cu",
+            AccountCommand::Deposit {
+                amount: 100,
+                reference: "poison".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let fail_report = harness.engine().catch_up().run_once().await.unwrap();
+    assert_eq!(fail_report.errors.len(), 1);
+    assert_eq!(fail_report.errors[0].sequence, Sequence::new(4));
+
+    // Next pass skips Failed projector unless retry_failed(true) is passed
+    let skip_report = harness.engine().catch_up().run_once().await.unwrap();
+    assert_eq!(
+        skip_report.projectors_skipped_status,
+        vec!["account_balances".to_owned()]
+    );
+
+    // Fix projector and retry_failed(true) -> drains cleanly!
+    *projection.fail_on_reference.lock().unwrap() = None;
+    let recovered = harness
+        .engine()
+        .catch_up()
+        .retry_failed(true)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(recovered.events_handled, 1);
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-cu"),
+        Some(&325)
+    );
+
+    // Verify run_until drains events and exits promptly on shutdown signal
+    accounts
+        .execute(
+            "acc-cu",
+            AccountCommand::Deposit {
+                amount: 25,
+                reference: "async-loop".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let engine = harness.engine().clone();
+    let worker_handle = tokio::spawn(async move {
+        engine
+            .catch_up()
+            .run_until(
+                async {
+                    let _ = rx.await;
+                },
+                std::time::Duration::from_millis(20),
+            )
+            .await
+            .unwrap()
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    let _ = tx.send(());
+    let loop_report = worker_handle.await.unwrap();
+    assert_eq!(loop_report.events_handled, 1);
+    assert_eq!(
+        projection.balances.lock().unwrap().get("acc-cu"),
+        Some(&350)
+    );
+}

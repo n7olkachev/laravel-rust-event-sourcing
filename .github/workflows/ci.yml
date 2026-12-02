@@ -11,7 +11,7 @@ env:
 
 jobs:
   check:
-    name: Format, Clippy, Tests & Docs
+    name: Format, Clippy, Tests & Docs (Core + SQLite)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,19 +27,83 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Clippy (core)
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Clippy (sqlite / database)
-        run: cargo clippy --features sqlite --all-targets -- -D warnings
+      - name: Clippy (core, sqlite, postgres, mysql)
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --features sqlite --all-targets -- -D warnings
+          cargo clippy --features postgres --all-targets -- -D warnings
+          cargo clippy --features mysql --all-targets -- -D warnings
 
       - name: Test (core + doctests)
         run: cargo test
 
-      - name: Test (sqlite + Laravel integration + CLI + doctests)
+      - name: Test (sqlite + Laravel integration + workflow sagas + CLI + doctests)
         run: cargo test --features sqlite
 
       - name: Docs (core & sqlite)
         run: |
           cargo doc --no-deps
           cargo doc --no-deps --features sqlite
+
+  postgres:
+    name: PostgreSQL 17 Dialect Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: laravel
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: event_sourcing_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run PostgreSQL dialect test suite
+        env:
+          DATABASE_URL: postgres://laravel:secret@127.0.0.1:5432/event_sourcing_test
+        run: cargo test --features postgres --test sql_dialects -- --nocapture
+
+  mysql:
+    name: MySQL 8.0 Dialect Tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: event_sourcing_test
+          MYSQL_USER: laravel
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -psecret"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run MySQL dialect test suite
+        env:
+          DATABASE_URL: mysql://laravel:secret@127.0.0.1:3306/event_sourcing_test
+        run: cargo test --features mysql --test sql_dialects -- --nocapture

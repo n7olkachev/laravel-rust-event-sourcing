@@ -718,3 +718,399 @@ async fn laravel_controllable_clock_drives_occurred_at_and_time_travel() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn sqlite_idempotency_keys_deduplicate_concurrent_requests() {
+    let dir = std::env::temp_dir().join(format!("laravel-es-idem-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("idem.sqlite");
+    let url = format!("sqlite://{}?mode=rwc", db_path.display());
+
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(move |config, _| {
+            let mut connection = ConnectionConfig::new(url);
+            connection.max_connections = 4;
+            config.database.default = "sqlite".into();
+            config.database.add_connection("sqlite", connection);
+        })
+        .with_providers(|providers| {
+            providers.add(
+                EventSourcingServiceProvider::new()
+                    .with_migrations()
+                    .aggregate::<Wallet>(),
+            );
+        })
+        .create();
+
+    app.command("migrate").await.assert_successful();
+
+    app.scope(async || {
+        let wallets = laravel::resolve::<Repository<Wallet>>().await.unwrap();
+        wallets
+            .execute(
+                "w-idem",
+                WalletCommand::Create {
+                    owner: "Idem User".into(),
+                },
+            )
+            .await
+            .unwrap();
+
+        // Fire 6 concurrent identical webhook retries with the exact same idempotency_key!
+        let mut handles = Vec::new();
+        for _ in 0..6 {
+            let repo = (*wallets).clone();
+            handles.push(laravel::task::spawn(async move {
+                repo.execute_with("w-idem", WalletCommand::Credit { amount: 250 })
+                    .idempotency_key("webhook:evt_999")
+                    .retry_on_conflict(5)
+                    .await
+                    .unwrap()
+            }));
+        }
+
+        let mut fresh_count = 0_usize;
+        let mut dedup_count = 0_usize;
+        for h in handles {
+            let committed = h.await.unwrap();
+            if committed.deduplicated {
+                dedup_count += 1;
+            } else {
+                fresh_count += 1;
+            }
+            assert_eq!(committed.events.len(), 1);
+        }
+
+        assert_eq!(fresh_count, 1);
+        assert_eq!(dedup_count, 5);
+
+        let loaded = wallets.load("w-idem").await.unwrap();
+        assert_eq!(loaded.state().balance, 250); // credited ONCE despite 6 concurrent retries!
+        assert_eq!(loaded.persisted_version(), Version::new(2));
+
+        // Cross-stream reuse rejected with 409 IdempotencyConflict
+        let err = wallets
+            .execute_with(
+                "w-other",
+                WalletCommand::Create {
+                    owner: "Other".into(),
+                },
+            )
+            .idempotency_key("webhook:evt_999")
+            .await
+            .unwrap_err();
+        assert!(err.is_idempotency_conflict());
+        assert_eq!(err.into_http_error().status(), 409);
+    })
+    .await;
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn catch_up_work_command_ticks_and_queued_outbox_healing() {
+    let catch_up_proj = SqlWalletBalanceProjector::default();
+    let queued_analytics = QueuedAnalyticsProjector::default();
+
+    let app = configure_sqlite_app(
+        EventSourcingServiceProvider::new()
+            .with_migrations()
+            .aggregate::<Wallet>()
+            .catch_up_projector(catch_up_proj)
+            .queued_projector(queued_analytics.clone(), "projections")
+            .with_catch_up_ticks(std::time::Duration::from_secs(1))
+            .catch_up_include_queued(false),
+    )
+    .create();
+
+    app.command("migrate").await.assert_successful();
+    app.scope(async || {
+        create_read_model_table().await;
+    })
+    .await;
+
+    // Commit while faking queue (simulating dropped queue jobs for queued_analytics)
+    app.scope(async || {
+        let _fake_q = queue::fake();
+        let wallets = laravel::resolve::<Repository<Wallet>>().await.unwrap();
+        wallets
+            .execute(
+                "w-outbox",
+                WalletCommand::Create {
+                    owner: "Outbox".into(),
+                },
+            )
+            .await
+            .unwrap();
+        wallets
+            .execute("w-outbox", WalletCommand::Credit { amount: 400 })
+            .await
+            .unwrap();
+
+        // CatchUp projector has not run yet!
+        assert_eq!(db::table("wallet_balances").count().await.unwrap(), 0);
+        assert!(queued_analytics.events_seen.lock().unwrap().is_empty());
+    })
+    .await;
+
+    // 1. Run `event-sourcing:work --once` -> drains CatchUp projector in strict sequence order
+    app.command("event-sourcing:work --once --json")
+        .await
+        .assert_successful()
+        .assert_output_contains("\"events_handled\": 2");
+
+    app.scope(async || {
+        let bal: i64 = db::table("wallet_balances")
+            .select(["balance"])
+            .filter(col("wallet_id").eq("w-outbox"))
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(bal, 400);
+        // Queued projector still has missed events because --include-queued wasn't passed
+        assert!(queued_analytics.events_seen.lock().unwrap().is_empty());
+    })
+    .await;
+
+    // 2. Commit another event and drain via Laravel's native `app.tick("event-sourcing:catch-up")`!
+    app.scope(async || {
+        let _fake_q = queue::fake();
+        let wallets = laravel::resolve::<Repository<Wallet>>().await.unwrap();
+        wallets
+            .execute("w-outbox", WalletCommand::Debit { amount: 125 })
+            .await
+            .unwrap();
+    })
+    .await;
+
+    app.tick("event-sourcing:catch-up").await.unwrap();
+
+    app.scope(async || {
+        let bal: i64 = db::table("wallet_balances")
+            .select(["balance"])
+            .filter(col("wallet_id").eq("w-outbox"))
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(bal, 275);
+    })
+    .await;
+
+    // 3. Heal the dropped queued projector jobs using `event-sourcing:work --once --include-queued`!
+    app.command("event-sourcing:work --once --include-queued")
+        .await
+        .assert_successful();
+
+    assert_eq!(*queued_analytics.events_seen.lock().unwrap(), vec![1, 2, 3]);
+}
+
+// ---------------------------------------------------------------------------
+// Durable Workflow Saga Domain + #[laravel::workflow::workflow]
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Order {
+    placed: bool,
+    paid: bool,
+    fulfilled: bool,
+    total_cents: i64,
+}
+
+#[derive(Debug, Clone)]
+enum OrderCommand {
+    Place { total_cents: i64 },
+    CapturePayment { charge_id: String },
+    MarkFulfilled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum OrderEvent {
+    Placed { total_cents: i64 },
+    PaymentCaptured { charge_id: String },
+    Fulfilled,
+}
+
+domain_events!(OrderEvent {
+    Placed { .. } => "order.placed",
+    PaymentCaptured { .. } => "order.payment_captured",
+    Fulfilled => "order.fulfilled",
+});
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("invalid order state")]
+struct OrderError;
+
+impl Aggregate for Order {
+    const TYPE: &'static str = "order";
+    type Command = OrderCommand;
+    type Event = OrderEvent;
+    type Error = OrderError;
+
+    fn handle(&self, cmd: OrderCommand) -> std::result::Result<Vec<OrderEvent>, OrderError> {
+        match cmd {
+            OrderCommand::Place { total_cents } if !self.placed => {
+                Ok(vec![OrderEvent::Placed { total_cents }])
+            }
+            OrderCommand::CapturePayment { charge_id } if self.placed && !self.paid => {
+                Ok(vec![OrderEvent::PaymentCaptured { charge_id }])
+            }
+            OrderCommand::MarkFulfilled if self.paid && !self.fulfilled => {
+                Ok(vec![OrderEvent::Fulfilled])
+            }
+            _ => Err(OrderError),
+        }
+    }
+
+    fn apply(&mut self, event: &OrderEvent) {
+        match event {
+            OrderEvent::Placed { total_cents } => {
+                self.placed = true;
+                self.total_cents = *total_cents;
+            }
+            OrderEvent::PaymentCaptured { .. } => {
+                self.paid = true;
+            }
+            OrderEvent::Fulfilled => {
+                self.fulfilled = true;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PaymentPayload {
+    charge_id: String,
+}
+
+#[derive(Debug, Clone, laravel::queue::Queueable)]
+struct FulfillOrderWorkflow {
+    order_id: String,
+}
+
+#[laravel::workflow::workflow(name = "tests.fulfill_order")]
+impl FulfillOrderWorkflow {
+    async fn handle(
+        self,
+        run: &laravel::workflow::Run,
+        orders: Inject<Repository<Order>>,
+    ) -> laravel::Result<String> {
+        let token = format!("order:{}:payment", self.order_id);
+        let payment: PaymentPayload = run.wait_for(token).await?;
+
+        run.step("mark_order_fulfilled", async {
+            orders
+                .execute(&self.order_id, OrderCommand::MarkFulfilled)
+                .await
+                .map_err(laravel::Error::from)?;
+            Ok::<(), laravel::Error>(())
+        })
+        .await?;
+
+        Ok(payment.charge_id)
+    }
+}
+
+#[tokio::test]
+async fn durable_laravel_workflow_saga_starts_waits_resumes_and_completes() {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(|config, _| {
+            let mut connection = ConnectionConfig::new("sqlite::memory:");
+            connection.max_connections = 1;
+            config.database.default = "sqlite".into();
+            config.database.add_connection("sqlite", connection);
+            config.workflow.default = "memory".into();
+        })
+        .with_providers(|providers| {
+            providers.add(
+                EventSourcingServiceProvider::new()
+                    .with_migrations()
+                    .aggregate::<Order>()
+                    .start_workflow::<Order, FulfillOrderWorkflow, _, _>(
+                        "start_order_fulfillment",
+                        |env| match &env.event {
+                            OrderEvent::Placed { .. } => Some(
+                                FulfillOrderWorkflow {
+                                    order_id: env.aggregate_id.clone(),
+                                }
+                                .start()
+                                .unique(format!("order.fulfill.{}", env.aggregate_id)),
+                            ),
+                            _ => None,
+                        },
+                    )
+                    .resume_workflow::<Order, PaymentPayload, _>(
+                        "resume_order_on_payment",
+                        |env| match &env.event {
+                            OrderEvent::PaymentCaptured { charge_id } => Some((
+                                format!("order:{}:payment", env.aggregate_id),
+                                PaymentPayload {
+                                    charge_id: charge_id.clone(),
+                                },
+                            )),
+                            _ => None,
+                        },
+                    ),
+            );
+        })
+        .create();
+
+    app.command("migrate").await.assert_successful();
+
+    app.scope(async || {
+        let orders = laravel::resolve::<Repository<Order>>().await.unwrap();
+
+        // 1. Place order -> start_workflow reactor starts FulfillOrderWorkflow,
+        //    which advances synchronously on the test sync queue and suspends at wait_for!
+        orders
+            .execute("ord-42", OrderCommand::Place { total_cents: 4_999 })
+            .await
+            .unwrap();
+
+        let waiting = laravel::workflow::waiting_for("order:ord-42:payment")
+            .await
+            .unwrap()
+            .expect("workflow should be waiting on payment token");
+        assert_eq!(waiting.status(), laravel::workflow::Status::Waiting);
+        let run_id = waiting.id();
+
+        // 2. Capture payment -> resume_workflow reactor delivers PaymentPayload,
+        //    waking the workflow, which executes OrderCommand::MarkFulfilled!
+        orders
+            .execute(
+                "ord-42",
+                OrderCommand::CapturePayment {
+                    charge_id: "ch_live_999".into(),
+                },
+            )
+            .await
+            .unwrap();
+
+        let final_order = orders.load("ord-42").await.unwrap();
+        assert!(final_order.state().placed);
+        assert!(final_order.state().paid);
+        assert!(final_order.state().fulfilled);
+        assert_eq!(final_order.persisted_version(), Version::new(3));
+
+        let run_info = laravel::workflow::find(run_id).await.unwrap().unwrap();
+        assert_eq!(run_info.status(), laravel::workflow::Status::Completed);
+        assert_eq!(
+            run_info.output::<String>().unwrap().as_deref(),
+            Some("ch_live_999")
+        );
+
+        // 3. Replaying events MUST NOT trigger workflow reactors!
+        let engine = laravel::resolve::<EventSourcingEngine>().await.unwrap();
+        engine.replay().reset(true).run().await.unwrap();
+        assert!(
+            laravel::workflow::waiting_for("order:ord-42:payment")
+                .await
+                .unwrap()
+                .is_none()
+        );
+    })
+    .await;
+}

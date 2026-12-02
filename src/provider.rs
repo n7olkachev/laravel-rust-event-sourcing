@@ -2,9 +2,10 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use laravel::config::{Config, Env};
-use laravel::container::{Container, Registrar};
+use laravel::container::{Container, Inject, Registrar};
 use laravel::foundation::ServiceProvider;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -20,6 +21,7 @@ use crate::projector::{ProjectionMode, RawProjector, RegisteredProjector, TypedP
 use crate::reactor::{RawReactor, ReactionMode, RegisteredReactor, TypedReactor};
 use crate::snapshot::{ErasedSnapshotStore, InMemorySnapshotStore, SnapshotPolicy, SnapshotStore};
 use crate::store::{ErasedEventStore, EventStore, InMemoryEventStore};
+use crate::workflow::{WorkflowCancellerReactor, WorkflowResumerReactor, WorkflowStarterReactor};
 
 type AggregateRegistrar = Box<dyn Fn(&mut Registrar) + Send + Sync>;
 
@@ -58,6 +60,8 @@ pub struct EventSourcingServiceProvider {
     reactors: Vec<RegisteredReactor>,
     bridges: Vec<Arc<dyn EventBridge>>,
     aggregate_registrars: Vec<AggregateRegistrar>,
+    catch_up_tick_interval: Option<Duration>,
+    catch_up_include_queued: bool,
 }
 
 impl fmt::Debug for EventSourcingServiceProvider {
@@ -193,6 +197,44 @@ impl EventSourcingServiceProvider {
         self
     }
 
+    /// Registers a [`TypedProjector`] running in [`ProjectionMode::CatchUp`] (transactional
+    /// outbox tailed sequentially by `event-sourcing:work` or [`with_catch_up_ticks`](Self::with_catch_up_ticks)).
+    #[must_use]
+    pub fn catch_up_projector<P: TypedProjector>(mut self, projector: P) -> Self {
+        self.projectors.push(RegisteredProjector::typed_with_mode(
+            projector,
+            ProjectionMode::CatchUp,
+        ));
+        self
+    }
+
+    /// Registers a [`RawProjector`] running in [`ProjectionMode::CatchUp`].
+    #[must_use]
+    pub fn raw_catch_up_projector<P: RawProjector>(mut self, projector: P) -> Self {
+        self.projectors.push(RegisteredProjector::raw_with_mode(
+            projector,
+            ProjectionMode::CatchUp,
+        ));
+        self
+    }
+
+    /// Enables an in-process Laravel [`Ticks`](laravel::task::Ticks) loop named
+    /// `"event-sourcing:catch-up"` that drains [`ProjectionMode::CatchUp`] projectors every
+    /// `interval` inside long-lived server and queue worker processes.
+    #[must_use]
+    pub const fn with_catch_up_ticks(mut self, interval: Duration) -> Self {
+        self.catch_up_tick_interval = Some(interval);
+        self
+    }
+
+    /// When [`with_catch_up_ticks`](Self::with_catch_up_ticks) is enabled, also heals any
+    /// lagging [`ProjectionMode::Queued`] projectors (outbox-healing safety net).
+    #[must_use]
+    pub const fn catch_up_include_queued(mut self, enabled: bool) -> Self {
+        self.catch_up_include_queued = enabled;
+        self
+    }
+
     /// Registers a [`TypedProjector`] with an explicit [`ProjectionMode`].
     #[must_use]
     pub fn projector_with_mode<P: TypedProjector>(
@@ -263,6 +305,75 @@ impl EventSourcingServiceProvider {
         self.bridges.push(make_aggregate_bridge::<A>());
         self
     }
+
+    /// Registers a replay-safe reactor that starts a durable [`laravel::workflow::Workflow`]
+    /// whenever matching events for aggregate `A` commit.
+    #[must_use]
+    pub fn start_workflow<A, W, S, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        W: laravel::workflow::Workflow,
+        S: Send + 'static,
+        laravel::workflow::PendingStart<W, S>: std::future::IntoFuture<Output = laravel::Result<S>>,
+        <laravel::workflow::PendingStart<W, S> as std::future::IntoFuture>::IntoFuture: Send,
+        F: Fn(
+                &crate::types::EventEnvelope<A::Event>,
+            ) -> Option<laravel::workflow::PendingStart<W, S>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowStarterReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
+        self
+    }
+
+    /// Registers a replay-safe reactor that resumes a waiting [`laravel::workflow::Workflow`]
+    /// token whenever matching events for aggregate `A` commit.
+    #[must_use]
+    pub fn resume_workflow<A, V, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        V: Serialize + Send + 'static,
+        F: Fn(&crate::types::EventEnvelope<A::Event>) -> Option<(String, V)>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowResumerReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
+        self
+    }
+
+    /// Registers a replay-safe reactor that cancels a running [`laravel::workflow::Workflow`]
+    /// whenever compensating events for aggregate `A` commit.
+    #[must_use]
+    pub fn cancel_workflow<A, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        F: Fn(
+                &crate::types::EventEnvelope<A::Event>,
+            ) -> Option<(laravel::workflow::RunId, Option<String>)>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowCancellerReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
+        self
+    }
 }
 
 impl ServiceProvider for EventSourcingServiceProvider {
@@ -272,6 +383,25 @@ impl ServiceProvider for EventSourcingServiceProvider {
 
     fn register(&self, app: &mut Registrar) {
         commands::register(app.commands());
+
+        if let Some(interval) = self.catch_up_tick_interval {
+            let include_queued = self.catch_up_include_queued;
+            let span = jiff::SignedDuration::try_from(interval)
+                .unwrap_or(jiff::SignedDuration::from_secs(1));
+            app.ticks()
+                .every(
+                    span,
+                    move |engine: Inject<EventSourcingEngine>| async move {
+                        let _ = engine
+                            .catch_up()
+                            .include_queued(include_queued)
+                            .run_once()
+                            .await?;
+                        Ok(())
+                    },
+                )
+                .name("event-sourcing:catch-up");
+        }
 
         #[cfg(feature = "database")]
         if self.register_migrations {
@@ -328,11 +458,14 @@ impl ServiceProvider for EventSourcingServiceProvider {
 
                         let es: Arc<dyn ErasedEventStore> = match custom_event_store {
                             Some(store) => store,
-                            None => Arc::new(crate::database::DatabaseEventStore::new(
-                                Arc::clone(&db_arc),
-                                cfg.connection.clone(),
-                                cfg.events_table.clone(),
-                            )?),
+                            None => Arc::new(
+                                crate::database::DatabaseEventStore::new(
+                                    Arc::clone(&db_arc),
+                                    cfg.connection.clone(),
+                                    cfg.events_table.clone(),
+                                )?
+                                .with_idempotency_table(cfg.idempotency_table.clone())?,
+                            ),
                         };
                         let ss: Arc<dyn ErasedSnapshotStore> = match custom_snapshot_store {
                             Some(store) => store,

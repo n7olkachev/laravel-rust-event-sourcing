@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::checkpoint::{Checkpoint, CheckpointStatus, CheckpointStore};
 use crate::error::{Error, Result};
 use crate::snapshot::{SnapshotStore, StoredSnapshot};
-use crate::store::{AllEventsQuery, EventStore, StreamQuery};
+use crate::store::{AllEventsQuery, AppendOutcome, EventStore, StreamQuery};
 use crate::types::{
     EventMetadata, ExpectedVersion, NewEvent, Sequence, StoreStats, StoredEvent, StreamId,
     StreamSummary, Version, now_timestamp,
@@ -31,6 +31,9 @@ pub const DEFAULT_SNAPSHOTS_TABLE: &str = "event_sourcing_snapshots";
 /// Default table name for projector checkpoints.
 pub const DEFAULT_CHECKPOINTS_TABLE: &str = "event_sourcing_checkpoints";
 
+/// Default table name for command idempotency keys.
+pub const DEFAULT_IDEMPOTENCY_TABLE: &str = "event_sourcing_idempotency";
+
 /// Table names used by the SQL event sourcing stores and migrations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableNames {
@@ -40,6 +43,8 @@ pub struct TableNames {
     pub snapshots: String,
     /// Table holding projector checkpoints (default: `"event_sourcing_checkpoints"`).
     pub checkpoints: String,
+    /// Table holding command idempotency keys (default: `"event_sourcing_idempotency"`).
+    pub idempotency: String,
 }
 
 impl Default for TableNames {
@@ -48,6 +53,7 @@ impl Default for TableNames {
             events: DEFAULT_EVENTS_TABLE.to_owned(),
             snapshots: DEFAULT_SNAPSHOTS_TABLE.to_owned(),
             checkpoints: DEFAULT_CHECKPOINTS_TABLE.to_owned(),
+            idempotency: DEFAULT_IDEMPOTENCY_TABLE.to_owned(),
         }
     }
 }
@@ -62,6 +68,7 @@ impl TableNames {
         validate_table_name(&self.events)?;
         validate_table_name(&self.snapshots)?;
         validate_table_name(&self.checkpoints)?;
+        validate_table_name(&self.idempotency)?;
         Ok(())
     }
 }
@@ -159,6 +166,43 @@ pub async fn create_tables_with_names(
             table.string("status").length(32).default("active");
             table.text("last_error").nullable();
             table.timestamp("updated_at");
+        })
+        .await?;
+
+    create_idempotency_table_named(tx, tables.idempotency.as_str()).await
+}
+
+/// Creates the default `event_sourcing_idempotency` table if it does not already exist.
+///
+/// Safe to call from forward-only upgrade migrations on existing installations.
+///
+/// # Errors
+///
+/// Returns any schema error from the database.
+pub async fn create_idempotency_table(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    create_idempotency_table_named(tx, DEFAULT_IDEMPOTENCY_TABLE).await
+}
+
+/// Creates a custom-named command idempotency table if it does not already exist.
+///
+/// # Errors
+///
+/// Returns an error if `table_name` is invalid or DDL fails.
+pub async fn create_idempotency_table_named(
+    tx: &mut AnyTransaction<'_>,
+    table_name: &str,
+) -> laravel::Result<()> {
+    validate_table_name(table_name).map_err(laravel::Error::from)?;
+    if tx.schema().has_table(table_name).await? {
+        return Ok(());
+    }
+    tx.schema()
+        .create(table_name, |table| {
+            table.string("idempotency_key").primary();
+            table.string("stream_id").index();
+            table.big_integer("aggregate_version").default(0);
+            table.text("sequences");
+            table.timestamp("created_at");
         })
         .await
 }
@@ -309,16 +353,24 @@ struct StreamSummaryRow {
     last_occurred_at: Timestamp,
 }
 
+#[derive(Debug, FromRow)]
+struct IdempotencyRow {
+    stream_id: String,
+    sequences: String,
+}
+
 /// SQL [`EventStore`] backed by Laravel's [`DatabaseManager`] (SQLite, PostgreSQL, MySQL).
 #[derive(Debug, Clone)]
 pub struct DatabaseEventStore {
     database: Arc<DatabaseManager>,
     connection: Option<String>,
     table: String,
+    idempotency_table: String,
 }
 
 impl DatabaseEventStore {
-    /// Creates a new `DatabaseEventStore` using the default table name and default connection.
+    /// Creates a new `DatabaseEventStore` using the given events table and the default
+    /// `event_sourcing_idempotency` table.
     ///
     /// # Errors
     ///
@@ -334,7 +386,20 @@ impl DatabaseEventStore {
             database: database.into(),
             connection,
             table,
+            idempotency_table: DEFAULT_IDEMPOTENCY_TABLE.to_owned(),
         })
+    }
+
+    /// Configures a custom command idempotency table name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidConfig`] if `table` is not a valid SQL identifier.
+    pub fn with_idempotency_table(mut self, table: impl Into<String>) -> Result<Self> {
+        let table = table.into();
+        validate_table_name(&table)?;
+        self.idempotency_table = table;
+        Ok(self)
     }
 
     fn connection(&self) -> Result<AnyConnection> {
@@ -343,6 +408,41 @@ impl DatabaseEventStore {
 
     fn events(&self) -> Result<Builder> {
         Ok(self.connection()?.table(self.table.as_str()))
+    }
+
+    async fn resolve_existing_idempotency(
+        &self,
+        key: &str,
+        requested_stream: &StreamId,
+    ) -> Result<Option<AppendOutcome>> {
+        let conn = self.connection()?;
+        let row: Option<IdempotencyRow> = conn
+            .table(self.idempotency_table.as_str())
+            .select(["stream_id", "sequences"])
+            .filter(col("idempotency_key").eq(key))
+            .use_write_connection()
+            .first()
+            .await?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let existing_stream = StreamId::new(row.stream_id);
+        if &existing_stream != requested_stream {
+            return Err(Error::IdempotencyConflict {
+                key: key.to_owned(),
+                existing_stream,
+                requested_stream: requested_stream.clone(),
+            });
+        }
+        let seqs: Vec<u64> = serde_json::from_str(&row.sequences).map_err(|err| {
+            Error::Store(format!(
+                "invalid idempotency sequences JSON for `{key}`: {err}"
+            ))
+        })?;
+        let sequences: Vec<Sequence> = seqs.into_iter().map(Sequence::new).collect();
+        let events = EventStore::load_by_sequences(self, &sequences).await?;
+        Ok(Some(AppendOutcome::deduplicated(events)))
     }
 }
 
@@ -355,18 +455,89 @@ impl EventStore for DatabaseEventStore {
         expected: ExpectedVersion,
         events: Vec<NewEvent>,
     ) -> Result<Vec<StoredEvent>> {
+        let outcome = EventStore::append_idempotent(
+            self,
+            stream_id,
+            aggregate_type,
+            aggregate_id,
+            expected,
+            None,
+            events,
+        )
+        .await?;
+        Ok(outcome.events)
+    }
+
+    async fn append_idempotent(
+        &self,
+        stream_id: &StreamId,
+        aggregate_type: &str,
+        aggregate_id: &str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&str>,
+        events: Vec<NewEvent>,
+    ) -> Result<AppendOutcome> {
         let connection = self.connection()?;
         let table = self.table.clone();
+        let idempotency_table = self.idempotency_table.clone();
         let stream_id_owned = stream_id.clone();
         let aggregate_type_owned = aggregate_type.to_owned();
         let aggregate_id_owned = aggregate_id.to_owned();
+        let key_owned = idempotency_key.map(str::to_owned);
 
         let mut attempt = 0_u32;
         let max_lock_retries = 6_u32;
 
         loop {
             let events_clone = events.clone();
+            let idempotency_raced = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let raced_ref = Arc::clone(&idempotency_raced);
+
             let (tx_outcome, was_root) = run_preserved_transaction(&connection, async {
+                if let Some(ref key) = key_owned {
+                    let existing: Option<IdempotencyRow> = connection
+                        .table(idempotency_table.as_str())
+                        .select(["stream_id", "sequences"])
+                        .filter(col("idempotency_key").eq(key.as_str()))
+                        .use_write_connection()
+                        .first()
+                        .await?;
+                    if let Some(row) = existing {
+                        let existing_stream = StreamId::new(row.stream_id);
+                        if existing_stream != stream_id_owned {
+                            return Err(Error::IdempotencyConflict {
+                                key: key.clone(),
+                                existing_stream,
+                                requested_stream: stream_id_owned.clone(),
+                            });
+                        }
+                        let seqs: Vec<u64> =
+                            serde_json::from_str(&row.sequences).map_err(|err| {
+                                Error::Store(format!(
+                                    "invalid idempotency sequences JSON for `{key}`: {err}"
+                                ))
+                            })?;
+                        let prior = if seqs.is_empty() {
+                            Vec::new()
+                        } else {
+                            let ids: Vec<i64> = seqs
+                                .into_iter()
+                                .map(|s| Sequence::new(s).as_i64())
+                                .collect();
+                            let rows: Vec<EventRow> = connection
+                                .table(table.as_str())
+                                .filter(col("id").is_in(ids.as_slice()))
+                                .order_by("id")
+                                .get()
+                                .await?;
+                            rows.into_iter()
+                                .map(EventRow::into_stored)
+                                .collect::<Result<Vec<_>>>()?
+                        };
+                        return Ok(AppendOutcome::deduplicated(prior));
+                    }
+                }
+
                 let current_max: Option<i64> = connection
                     .table(table.as_str())
                     .filter(col("stream_id").eq(stream_id_owned.as_str()))
@@ -383,12 +554,10 @@ impl EventStore for DatabaseEventStore {
                     });
                 }
 
-                if events_clone.is_empty() {
-                    return Ok(Vec::new());
-                }
-
                 let mut version = current;
                 let mut stored = Vec::with_capacity(events_clone.len());
+                let mut seq_nums = Vec::with_capacity(events_clone.len());
+
                 for new_event in events_clone {
                     version = version.next();
                     let payload_json =
@@ -430,8 +599,10 @@ impl EventStore for DatabaseEventStore {
                         Err(err) => return Err(Error::Laravel(err)),
                     };
 
+                    let seq = Sequence::from_i64(seq_id);
+                    seq_nums.push(seq.as_u64());
                     stored.push(StoredEvent {
-                        sequence: Sequence::from_i64(seq_id),
+                        sequence: seq,
                         event_id: new_event.event_id,
                         stream_id: stream_id_owned.clone(),
                         aggregate_type: aggregate_type_owned.clone(),
@@ -445,9 +616,55 @@ impl EventStore for DatabaseEventStore {
                     });
                 }
 
-                Ok(stored)
+                if let Some(ref key) = key_owned {
+                    let seq_json =
+                        serde_json::to_string(&seq_nums).map_err(Error::serialization)?;
+                    let idem_res = connection
+                        .table(idempotency_table.as_str())
+                        .insert(values! {
+                            idempotency_key: key.as_str(),
+                            stream_id: stream_id_owned.as_str(),
+                            aggregate_version: version.as_i64(),
+                            sequences: seq_json.as_str(),
+                            created_at: now_timestamp(),
+                        })
+                        .await;
+
+                    if let Err(err) = idem_res {
+                        if is_unique_violation(&err) {
+                            raced_ref.store(true, std::sync::atomic::Ordering::SeqCst);
+                            return Err(Error::Store(format!(
+                                "concurrent idempotency race for `{key}`"
+                            )));
+                        }
+                        return Err(Error::Laravel(err));
+                    }
+                }
+
+                Ok(AppendOutcome::committed(stored))
             })
             .await;
+
+            // Concurrent duplicate idempotency key race: resolve the winner outside the rolled-back tx.
+            if idempotency_raced.load(std::sync::atomic::Ordering::SeqCst)
+                && let Some(ref key) = key_owned
+                && let Some(dedup) = self
+                    .resolve_existing_idempotency(key, &stream_id_owned)
+                    .await?
+            {
+                return Ok(dedup);
+            }
+
+            // If a concurrent duplicate request hit a stream version conflict right after the
+            // identical idempotency key committed, return the deduplicated outcome cleanly!
+            if matches!(tx_outcome, Err(Error::ConcurrencyConflict { .. }))
+                && let Some(ref key) = key_owned
+                && let Some(dedup) = self
+                    .resolve_existing_idempotency(key, &stream_id_owned)
+                    .await?
+            {
+                return Ok(dedup);
+            }
 
             match tx_outcome {
                 Err(Error::Laravel(ref err))
@@ -463,8 +680,6 @@ impl EventStore for DatabaseEventStore {
                     );
                     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                 }
-                // If a race hit the UNIQUE(stream_id, aggregate_version) constraint, re-read the
-                // actual version outside the rolled-back transaction (safe on PostgreSQL).
                 Err(Error::ConcurrencyConflict {
                     stream_id: sid,
                     expected: exp,
@@ -645,8 +860,8 @@ impl EventStore for DatabaseEventStore {
 
     fn run_in_transaction<'a>(
         &'a self,
-        work: BoxFuture<'a, Result<Vec<StoredEvent>>>,
-    ) -> BoxFuture<'a, Result<Vec<StoredEvent>>> {
+        work: BoxFuture<'a, Result<AppendOutcome>>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>> {
         Box::pin(async move {
             let connection = self.connection()?;
             let (result, _) = run_preserved_transaction(&connection, work).await;

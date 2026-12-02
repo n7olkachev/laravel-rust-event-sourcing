@@ -291,14 +291,35 @@ impl<A: Aggregate> Repository<A> {
         root: &mut AggregateRoot<A>,
         expected: ExpectedVersion,
     ) -> Result<Committed<A::Event>> {
+        self.save_idempotent(root, expected, None).await
+    }
+
+    /// Persists uncommitted events on `root` with an explicit [`ExpectedVersion`] and
+    /// optional command-level `idempotency_key`.
+    ///
+    /// If `idempotency_key` matches a previously committed execution on the same stream,
+    /// returns the original committed events with `deduplicated == true` without writing
+    /// duplicates or re-running projectors, reactors, or snapshots.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ConcurrencyConflict`], [`Error::IdempotencyConflict`], or any
+    /// persistence/projection error.
+    pub async fn save_idempotent(
+        &self,
+        root: &mut AggregateRoot<A>,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&str>,
+    ) -> Result<Committed<A::Event>> {
         let previous_version = root.persisted_version();
         let uncommitted = root.take_uncommitted();
-        if uncommitted.is_empty() {
+        if uncommitted.is_empty() && idempotency_key.is_none() {
             return Ok(Committed {
                 stream_id: root.stream_id().clone(),
                 aggregate_id: root.id().to_owned(),
                 version: previous_version,
                 events: Vec::new(),
+                deduplicated: false,
             });
         }
 
@@ -319,22 +340,46 @@ impl<A: Aggregate> Repository<A> {
             }
         }
 
-        let persisted = match self
+        let outcome = match self
             .engine
-            .commit(root.stream_id(), A::TYPE, root.id(), expected, new_events)
+            .commit_idempotent(
+                root.stream_id(),
+                A::TYPE,
+                root.id(),
+                expected,
+                idempotency_key,
+                new_events,
+            )
             .await
         {
-            Ok(stored) => stored,
+            Ok(outcome) => outcome,
             Err(err) => {
                 root.restore_uncommitted(uncommitted);
                 return Err(err);
             }
         };
 
-        let new_version = persisted
+        let new_version = outcome
+            .events
             .last()
             .map_or(previous_version, |e| e.aggregate_version);
         root.mark_committed(new_version);
+
+        if outcome.deduplicated {
+            let envelopes = outcome
+                .events
+                .iter()
+                .map(|stored| self.engine.upcasters().decode::<A::Event>(stored))
+                .collect::<Result<Vec<_>>>()?;
+
+            return Ok(Committed {
+                stream_id: root.stream_id().clone(),
+                aggregate_id: root.id().to_owned(),
+                version: new_version,
+                events: envelopes,
+                deduplicated: true,
+            });
+        }
 
         // Auto-snapshot if policy triggers.
         if let Some(codec) = self.snapshots
@@ -343,7 +388,8 @@ impl<A: Aggregate> Repository<A> {
             self.write_snapshot_with_codec(root, codec).await?;
         }
 
-        let envelopes = persisted
+        let envelopes = outcome
+            .events
             .into_iter()
             .zip(uncommitted)
             .map(|(stored, event)| EventEnvelope {
@@ -366,6 +412,7 @@ impl<A: Aggregate> Repository<A> {
             aggregate_id: root.id().to_owned(),
             version: new_version,
             events: envelopes,
+            deduplicated: false,
         })
     }
 
@@ -396,6 +443,7 @@ impl<A: Aggregate> Repository<A> {
             command,
             metadata: None,
             expected_version: None,
+            idempotency_key: None,
         }
     }
 
@@ -547,6 +595,7 @@ pub struct PendingExecution<A: Aggregate> {
     command: A::Command,
     metadata: Option<EventMetadata>,
     expected_version: Option<ExpectedVersion>,
+    idempotency_key: Option<String>,
 }
 
 impl<A: Aggregate> fmt::Debug for PendingExecution<A> {
@@ -555,6 +604,7 @@ impl<A: Aggregate> fmt::Debug for PendingExecution<A> {
             .field("aggregate_type", &A::TYPE)
             .field("aggregate_id", &self.aggregate_id)
             .field("expected_version", &self.expected_version)
+            .field("idempotency_key", &self.idempotency_key)
             .finish_non_exhaustive()
     }
 }
@@ -570,6 +620,18 @@ impl<A: Aggregate> PendingExecution<A> {
     /// Overrides the optimistic concurrency precondition checked when saving.
     pub const fn expected_version(mut self, expected: ExpectedVersion) -> Self {
         self.expected_version = Some(expected);
+        self
+    }
+
+    /// Attaches a unique command idempotency key (such as an HTTP `Idempotency-Key` header
+    /// or webhook event ID).
+    ///
+    /// Re-executing with the same key on the same stream safely returns the previously
+    /// committed [`Committed`] result with `deduplicated == true` without double-writing
+    /// events or re-triggering projectors and reactors. Reusing the key on a *different*
+    /// stream fails with [`Error::IdempotencyConflict`].
+    pub fn idempotency_key(mut self, key: impl Into<String>) -> Self {
+        self.idempotency_key = Some(key.into());
         self
     }
 
@@ -596,7 +658,9 @@ impl<A: Aggregate> PendingExecution<A> {
         let expected = self
             .expected_version
             .unwrap_or_else(|| ExpectedVersion::Exact(root.persisted_version()));
-        self.repo.save_with_expected(&mut root, expected).await
+        self.repo
+            .save_idempotent(&mut root, expected, self.idempotency_key.as_deref())
+            .await
     }
 }
 
@@ -639,6 +703,7 @@ where
             let command = self.inner.command;
             let metadata = self.inner.metadata;
             let expected_override = self.inner.expected_version;
+            let idempotency_key = self.inner.idempotency_key;
 
             let mut attempt = 0_usize;
             loop {
@@ -650,7 +715,10 @@ where
                 let expected = expected_override
                     .unwrap_or_else(|| ExpectedVersion::Exact(root.persisted_version()));
 
-                match repo.save_with_expected(&mut root, expected).await {
+                match repo
+                    .save_idempotent(&mut root, expected, idempotency_key.as_deref())
+                    .await
+                {
                     Ok(committed) => return Ok(committed),
                     Err(err)
                         if err.is_concurrency_conflict()

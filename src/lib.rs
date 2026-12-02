@@ -85,6 +85,8 @@ pub mod snapshot;
 pub mod store;
 pub mod testing;
 pub mod types;
+pub mod worker;
+pub mod workflow;
 
 pub use crate::aggregate::{Aggregate, AggregateRoot, Committed};
 pub use crate::checkpoint::{
@@ -115,11 +117,15 @@ pub use crate::snapshot::{
     ErasedSnapshotStore, InMemorySnapshotStore, SnapshotPolicy, SnapshotStore, StoredSnapshot,
 };
 pub use crate::store::{
-    AllEventsQuery, ErasedEventStore, EventStore, InMemoryEventStore, StreamQuery,
+    AllEventsQuery, AppendOutcome, ErasedEventStore, EventStore, InMemoryEventStore, StreamQuery,
 };
 pub use crate::types::{
     CausationSource, EventEnvelope, EventMetadata, ExpectedVersion, NewEvent, Sequence, StoreStats,
     StoredEvent, StreamId, StreamSummary, Version,
+};
+pub use crate::worker::{CatchUpReport, CatchUpWorker, ProjectorCatchUpError};
+pub use crate::workflow::{
+    WorkflowCancellerReactor, WorkflowResumerReactor, WorkflowStarterReactor,
 };
 
 /// Commonly used traits and types imported with `use laravel_rust_event_sourcing::prelude::*;`.
@@ -138,10 +144,16 @@ pub mod prelude {
     pub use crate::replay::{ReplayBuilder, ReplayProgress, ReplayReport};
     pub use crate::repository::Repository;
     pub use crate::snapshot::{SnapshotPolicy, SnapshotStore, StoredSnapshot};
-    pub use crate::store::{AllEventsQuery, EventStore, InMemoryEventStore, StreamQuery};
+    pub use crate::store::{
+        AllEventsQuery, AppendOutcome, EventStore, InMemoryEventStore, StreamQuery,
+    };
     pub use crate::types::{
         CausationSource, EventEnvelope, EventMetadata, ExpectedVersion, NewEvent, Sequence,
         StoreStats, StoredEvent, StreamId, StreamSummary, Version,
+    };
+    pub use crate::worker::{CatchUpReport, CatchUpWorker};
+    pub use crate::workflow::{
+        WorkflowCancellerReactor, WorkflowResumerReactor, WorkflowStarterReactor,
     };
 }
 
@@ -179,6 +191,18 @@ macro_rules! tables {
                 events: ($events).into(),
                 snapshots: ($snapshots).into(),
                 checkpoints: ($checkpoints).into(),
+                idempotency: $crate::database::DEFAULT_IDEMPOTENCY_TABLE.into(),
+            };
+            $crate::database::create_tables_with_names(tx, &names).await
+        }
+    };
+    (events = $events:expr, snapshots = $snapshots:expr, checkpoints = $checkpoints:expr, idempotency = $idempotency:expr $(,)?) => {
+        pub async fn migrate(tx: &mut ::laravel::db::AnyTransaction<'_>) -> ::laravel::Result<()> {
+            let names = $crate::database::TableNames {
+                events: ($events).into(),
+                snapshots: ($snapshots).into(),
+                checkpoints: ($checkpoints).into(),
+                idempotency: ($idempotency).into(),
             };
             $crate::database::create_tables_with_names(tx, &names).await
         }

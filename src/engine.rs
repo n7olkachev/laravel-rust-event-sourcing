@@ -22,8 +22,10 @@ use crate::reactor::{RawReactor, ReactionMode, RegisteredReactor, TypedReactor};
 use crate::replay::ReplayBuilder;
 use crate::repository::Repository;
 use crate::snapshot::{ErasedSnapshotStore, InMemorySnapshotStore, SnapshotPolicy, SnapshotStore};
-use crate::store::{ErasedEventStore, EventStore, InMemoryEventStore};
+use crate::store::{AppendOutcome, ErasedEventStore, EventStore, InMemoryEventStore};
 use crate::types::{ExpectedVersion, NewEvent, Sequence, StoreStats, StoredEvent, StreamId};
+use crate::worker::CatchUpWorker;
+use crate::workflow::{WorkflowCancellerReactor, WorkflowResumerReactor, WorkflowStarterReactor};
 
 /// Laravel event dispatched onto `laravel::event` after an event is durably persisted
 /// when `dispatch_stored_events` is enabled.
@@ -213,6 +215,13 @@ impl EventSourcingEngine {
         ReplayBuilder::new(self.clone(), self.inner.options.replay_chunk_size)
     }
 
+    /// Creates a strictly ordered [`CatchUpWorker`] for polling [`ProjectionMode::CatchUp`]
+    /// (and optionally lagging [`ProjectionMode::Queued`]) projectors from their checkpoints.
+    #[must_use]
+    pub fn catch_up(&self) -> CatchUpWorker {
+        CatchUpWorker::new(self.clone())
+    }
+
     /// Returns a reference to the configured event store.
     #[must_use]
     pub fn event_store(&self) -> &Arc<dyn ErasedEventStore> {
@@ -365,11 +374,41 @@ impl EventSourcingEngine {
         expected: ExpectedVersion,
         events: Vec<NewEvent>,
     ) -> Result<Vec<StoredEvent>> {
+        let outcome = self
+            .commit_idempotent(
+                stream_id,
+                aggregate_type,
+                aggregate_id,
+                expected,
+                None,
+                events,
+            )
+            .await?;
+        Ok(outcome.events)
+    }
+
+    /// Appends raw events with optional command-level `idempotency_key` deduplication and
+    /// executes the post-append pipeline only when the commit is fresh (not deduplicated).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ConcurrencyConflict`], [`Error::IdempotencyConflict`], or any
+    /// store, projector, reactor, or queue dispatch error.
+    pub async fn commit_idempotent(
+        &self,
+        stream_id: &StreamId,
+        aggregate_type: &str,
+        aggregate_id: &str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&str>,
+        events: Vec<NewEvent>,
+    ) -> Result<AppendOutcome> {
         let span = tracing::info_span!(
             "event_sourcing.commit",
             stream_id = %stream_id,
             aggregate_type = aggregate_type,
             event_count = events.len(),
+            has_idempotency_key = idempotency_key.is_some(),
         );
 
         async move {
@@ -379,42 +418,58 @@ impl EventSourcingEngine {
                 .iter()
                 .any(|p| matches!(p.mode, ProjectionMode::Transactional));
 
-            let stored = if has_transactional {
+            let outcome = if has_transactional {
                 self.inner
                     .event_store
                     .run_in_transaction(Box::pin(async {
-                        let persisted = self
+                        let appended = self
                             .inner
                             .event_store
-                            .append(stream_id, aggregate_type, aggregate_id, expected, events)
+                            .append_idempotent(
+                                stream_id,
+                                aggregate_type,
+                                aggregate_id,
+                                expected,
+                                idempotency_key,
+                                events,
+                            )
                             .await?;
 
-                        if !persisted.is_empty() {
-                            self.run_projectors_by_mode(&persisted, true).await?;
+                        if !appended.deduplicated && !appended.events.is_empty() {
+                            self.run_projectors_by_mode(&appended.events, true).await?;
                         }
 
-                        Ok(persisted)
+                        Ok(appended)
                     }))
                     .await?
             } else {
                 self.inner
                     .event_store
-                    .append(stream_id, aggregate_type, aggregate_id, expected, events)
+                    .append_idempotent(
+                        stream_id,
+                        aggregate_type,
+                        aggregate_id,
+                        expected,
+                        idempotency_key,
+                        events,
+                    )
                     .await?
             };
 
-            if stored.is_empty() {
-                return Ok(stored);
+            if outcome.deduplicated || outcome.events.is_empty() {
+                return Ok(outcome);
             }
 
             // Post-commit: sync projectors, queued projectors, reactors, and Laravel event bus.
-            self.run_projectors_by_mode(&stored, false).await?;
-            self.dispatch_queued_projectors(&stored).await?;
-            self.run_sync_reactors(&stored).await?;
-            self.dispatch_queued_reactors(&stored).await?;
-            self.dispatch_laravel_bridges(&stored).await?;
+            // Note: `ProjectionMode::CatchUp` projectors intentionally do zero work here —
+            // `stored_events` acts as their durable transactional outbox.
+            self.run_projectors_by_mode(&outcome.events, false).await?;
+            self.dispatch_queued_projectors(&outcome.events).await?;
+            self.run_sync_reactors(&outcome.events).await?;
+            self.dispatch_queued_reactors(&outcome.events).await?;
+            self.dispatch_laravel_bridges(&outcome.events).await?;
 
-            Ok(stored)
+            Ok(outcome)
         }
         .instrument(span)
         .await
@@ -822,6 +877,96 @@ impl EventSourcingEngineBuilder {
             projector,
             ProjectionMode::Transactional,
         ));
+        self
+    }
+
+    /// Registers a [`TypedProjector`] running in [`ProjectionMode::CatchUp`] (transactional
+    /// outbox tailed sequentially by `event-sourcing:work` or [`EventSourcingEngine::catch_up`]).
+    #[must_use]
+    pub fn catch_up_projector<P: TypedProjector>(mut self, projector: P) -> Self {
+        self.projectors.push(RegisteredProjector::typed_with_mode(
+            projector,
+            ProjectionMode::CatchUp,
+        ));
+        self
+    }
+
+    /// Registers a [`RawProjector`] running in [`ProjectionMode::CatchUp`].
+    #[must_use]
+    pub fn raw_catch_up_projector<P: RawProjector>(mut self, projector: P) -> Self {
+        self.projectors.push(RegisteredProjector::raw_with_mode(
+            projector,
+            ProjectionMode::CatchUp,
+        ));
+        self
+    }
+
+    /// Registers a replay-safe reactor that starts a durable [`laravel::workflow::Workflow`]
+    /// whenever matching events for aggregate `A` commit.
+    #[must_use]
+    pub fn start_workflow<A, W, S, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        W: laravel::workflow::Workflow,
+        S: Send + 'static,
+        laravel::workflow::PendingStart<W, S>: std::future::IntoFuture<Output = laravel::Result<S>>,
+        <laravel::workflow::PendingStart<W, S> as std::future::IntoFuture>::IntoFuture: Send,
+        F: Fn(
+                &crate::types::EventEnvelope<A::Event>,
+            ) -> Option<laravel::workflow::PendingStart<W, S>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowStarterReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
+        self
+    }
+
+    /// Registers a replay-safe reactor that resumes a waiting [`laravel::workflow::Workflow`]
+    /// token whenever matching events for aggregate `A` commit.
+    #[must_use]
+    pub fn resume_workflow<A, V, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        V: Serialize + Send + 'static,
+        F: Fn(&crate::types::EventEnvelope<A::Event>) -> Option<(String, V)>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowResumerReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
+        self
+    }
+
+    /// Registers a replay-safe reactor that cancels a running [`laravel::workflow::Workflow`]
+    /// whenever compensating events for aggregate `A` commit.
+    #[must_use]
+    pub fn cancel_workflow<A, F>(mut self, name: &'static str, mapper: F) -> Self
+    where
+        A: Aggregate,
+        F: Fn(
+                &crate::types::EventEnvelope<A::Event>,
+            ) -> Option<(laravel::workflow::RunId, Option<String>)>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.reactors
+            .push(RegisteredReactor::typed(WorkflowCancellerReactor::new(
+                name,
+                &[A::TYPE],
+                mapper,
+            )));
         self
     }
 

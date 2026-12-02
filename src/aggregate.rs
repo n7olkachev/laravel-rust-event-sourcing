@@ -244,6 +244,9 @@ pub struct Committed<E> {
     pub version: Version,
     /// Persisted event envelopes in commit order.
     pub events: Vec<EventEnvelope<E>>,
+    /// `true` when an `idempotency_key` matched a prior commit and returned its original
+    /// persisted events without writing duplicates or re-running projectors/reactors.
+    pub deduplicated: bool,
 }
 
 impl<E> Committed<E> {

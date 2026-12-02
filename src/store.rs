@@ -148,6 +148,36 @@ impl AllEventsQuery {
     }
 }
 
+/// Result returned by [`EventStore::append_idempotent`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppendOutcome {
+    /// Persisted events for this command (either freshly appended or retrieved from the
+    /// prior commit matched by `idempotency_key`).
+    pub events: Vec<StoredEvent>,
+    /// `true` when an existing `idempotency_key` matched and no new events were written.
+    pub deduplicated: bool,
+}
+
+impl AppendOutcome {
+    /// Creates an outcome for freshly appended events.
+    #[must_use]
+    pub const fn committed(events: Vec<StoredEvent>) -> Self {
+        Self {
+            events,
+            deduplicated: false,
+        }
+    }
+
+    /// Creates an outcome for a deduplicated idempotent retry.
+    #[must_use]
+    pub const fn deduplicated(events: Vec<StoredEvent>) -> Self {
+        Self {
+            events,
+            deduplicated: true,
+        }
+    }
+}
+
 /// Append-only persistence contract for domain events.
 ///
 /// Implement this trait to plug in any custom backend (EventStoreDB, DynamoDB,
@@ -168,6 +198,39 @@ pub trait EventStore: Send + Sync + 'static {
         expected: ExpectedVersion,
         events: Vec<NewEvent>,
     ) -> impl Future<Output = Result<Vec<StoredEvent>>> + Send;
+
+    /// Atomically appends `events` with optional command-level `idempotency_key` deduplication.
+    ///
+    /// When `idempotency_key` is `Some(key)`:
+    /// - If `key` was already committed on `stream_id`, returns [`AppendOutcome::deduplicated`]
+    ///   containing the originally persisted events without writing duplicates.
+    /// - If `key` was already committed on a *different* stream, returns
+    ///   [`Error::IdempotencyConflict`].
+    /// - Otherwise appends `events` and records `key` atomically in the same transaction.
+    ///
+    /// Custom stores that do not override this method still support `idempotency_key = None`
+    /// via [`append`](Self::append), and return [`Error::InvalidConfig`] if a key is provided.
+    fn append_idempotent(
+        &self,
+        stream_id: &StreamId,
+        aggregate_type: &str,
+        aggregate_id: &str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&str>,
+        events: Vec<NewEvent>,
+    ) -> impl Future<Output = Result<AppendOutcome>> + Send {
+        async move {
+            if let Some(key) = idempotency_key {
+                return Err(Error::InvalidConfig(format!(
+                    "event store does not implement idempotency_key support (got `{key}`)"
+                )));
+            }
+            let events = self
+                .append(stream_id, aggregate_type, aggregate_id, expected, events)
+                .await?;
+            Ok(AppendOutcome::committed(events))
+        }
+    }
 
     /// Loads events for a single stream in ascending `aggregate_version` order.
     fn load_stream(
@@ -219,8 +282,8 @@ pub trait EventStore: Send + Sync + 'static {
     /// Non-transactional stores keep the default implementation, which awaits `work` directly.
     fn run_in_transaction<'a>(
         &'a self,
-        work: BoxFuture<'a, Result<Vec<StoredEvent>>>,
-    ) -> BoxFuture<'a, Result<Vec<StoredEvent>>> {
+        work: BoxFuture<'a, Result<AppendOutcome>>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>> {
         work
     }
 }
@@ -236,6 +299,17 @@ pub trait ErasedEventStore: Send + Sync + std::fmt::Debug + 'static {
         expected: ExpectedVersion,
         events: Vec<NewEvent>,
     ) -> BoxFuture<'a, Result<Vec<StoredEvent>>>;
+
+    /// See [`EventStore::append_idempotent`].
+    fn append_idempotent<'a>(
+        &'a self,
+        stream_id: &'a StreamId,
+        aggregate_type: &'a str,
+        aggregate_id: &'a str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&'a str>,
+        events: Vec<NewEvent>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>>;
 
     /// See [`EventStore::load_stream`].
     fn load_stream<'a>(
@@ -281,8 +355,8 @@ pub trait ErasedEventStore: Send + Sync + std::fmt::Debug + 'static {
     /// See [`EventStore::run_in_transaction`].
     fn run_in_transaction<'a>(
         &'a self,
-        work: BoxFuture<'a, Result<Vec<StoredEvent>>>,
-    ) -> BoxFuture<'a, Result<Vec<StoredEvent>>>;
+        work: BoxFuture<'a, Result<AppendOutcome>>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>>;
 }
 
 impl<S: EventStore + std::fmt::Debug> ErasedEventStore for S {
@@ -300,6 +374,26 @@ impl<S: EventStore + std::fmt::Debug> ErasedEventStore for S {
             aggregate_type,
             aggregate_id,
             expected,
+            events,
+        ))
+    }
+
+    fn append_idempotent<'a>(
+        &'a self,
+        stream_id: &'a StreamId,
+        aggregate_type: &'a str,
+        aggregate_id: &'a str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&'a str>,
+        events: Vec<NewEvent>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>> {
+        Box::pin(EventStore::append_idempotent(
+            self,
+            stream_id,
+            aggregate_type,
+            aggregate_id,
+            expected,
+            idempotency_key,
             events,
         ))
     }
@@ -365,8 +459,8 @@ impl<S: EventStore + std::fmt::Debug> ErasedEventStore for S {
 
     fn run_in_transaction<'a>(
         &'a self,
-        work: BoxFuture<'a, Result<Vec<StoredEvent>>>,
-    ) -> BoxFuture<'a, Result<Vec<StoredEvent>>> {
+        work: BoxFuture<'a, Result<AppendOutcome>>,
+    ) -> BoxFuture<'a, Result<AppendOutcome>> {
         EventStore::run_in_transaction(self, work)
     }
 }
@@ -383,6 +477,7 @@ struct MemoryState {
     next_sequence: u64,
     events: Vec<StoredEvent>,
     stream_versions: BTreeMap<StreamId, Version>,
+    idempotency: BTreeMap<String, (StreamId, Vec<Sequence>)>,
 }
 
 impl InMemoryEventStore {
@@ -408,6 +503,7 @@ impl InMemoryEventStore {
         guard.next_sequence = 0;
         guard.events.clear();
         guard.stream_versions.clear();
+        guard.idempotency.clear();
     }
 }
 
@@ -420,7 +516,50 @@ impl EventStore for InMemoryEventStore {
         expected: ExpectedVersion,
         events: Vec<NewEvent>,
     ) -> Result<Vec<StoredEvent>> {
+        let outcome = EventStore::append_idempotent(
+            self,
+            stream_id,
+            aggregate_type,
+            aggregate_id,
+            expected,
+            None,
+            events,
+        )
+        .await?;
+        Ok(outcome.events)
+    }
+
+    async fn append_idempotent(
+        &self,
+        stream_id: &StreamId,
+        aggregate_type: &str,
+        aggregate_id: &str,
+        expected: ExpectedVersion,
+        idempotency_key: Option<&str>,
+        events: Vec<NewEvent>,
+    ) -> Result<AppendOutcome> {
         let mut guard = self.state.write().unwrap_or_else(PoisonError::into_inner);
+
+        if let Some(key) = idempotency_key
+            && let Some((existing_stream, seqs)) = guard.idempotency.get(key)
+        {
+            if existing_stream != stream_id {
+                return Err(Error::IdempotencyConflict {
+                    key: key.to_owned(),
+                    existing_stream: existing_stream.clone(),
+                    requested_stream: stream_id.clone(),
+                });
+            }
+            let wanted: BTreeSet<Sequence> = seqs.iter().copied().collect();
+            let prior: Vec<StoredEvent> = guard
+                .events
+                .iter()
+                .filter(|e| wanted.contains(&e.sequence))
+                .cloned()
+                .collect();
+            return Ok(AppendOutcome::deduplicated(prior));
+        }
+
         let current = guard
             .stream_versions
             .get(stream_id)
@@ -435,12 +574,9 @@ impl EventStore for InMemoryEventStore {
             });
         }
 
-        if events.is_empty() {
-            return Ok(Vec::new());
-        }
-
         let mut version = current;
         let mut stored = Vec::with_capacity(events.len());
+        let mut seqs = Vec::with_capacity(events.len());
         for new_event in events {
             guard.next_sequence = guard.next_sequence.saturating_add(1);
             let seq = Sequence::new(guard.next_sequence);
@@ -461,10 +597,18 @@ impl EventStore for InMemoryEventStore {
             };
             guard.events.push(record.clone());
             stored.push(record);
+            seqs.push(seq);
         }
 
-        guard.stream_versions.insert(stream_id.clone(), version);
-        Ok(stored)
+        if !stored.is_empty() {
+            guard.stream_versions.insert(stream_id.clone(), version);
+        }
+        if let Some(key) = idempotency_key {
+            guard
+                .idempotency
+                .insert(key.to_owned(), (stream_id.clone(), seqs));
+        }
+        Ok(AppendOutcome::committed(stored))
     }
 
     async fn load_stream(

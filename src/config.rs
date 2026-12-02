@@ -37,6 +37,13 @@ pub struct EventSourcingConfig {
     )]
     pub checkpoints_table: String,
 
+    /// Table name for command idempotency keys.
+    #[env(
+        "EVENT_SOURCING_IDEMPOTENCY_TABLE",
+        default = "event_sourcing_idempotency"
+    )]
+    pub idempotency_table: String,
+
     /// Default automatic snapshot interval (number of events between snapshots; `0` disables).
     #[env("EVENT_SOURCING_SNAPSHOT_EVERY", default = 0)]
     pub snapshot_every: u64,

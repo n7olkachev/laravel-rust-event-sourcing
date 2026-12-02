@@ -29,16 +29,18 @@ Event sourcing and CQRS for [Laravel for Rust](https://laravel.com/rust) — pur
 ## Highlights
 
 - **Pure, Deterministic Aggregates (`Aggregate` & `AggregateRoot`)** — `handle(&self, Command)` validates business invariants immutably and returns domain events; state transitions happen *only* inside `apply(&mut self, &Event)`.
-- **Append-Only Event Store (`EventStore`)** — optimistic concurrency control (`ExpectedVersion`), monotonic global `Sequence` numbers, stream-local `Version`s, UUIDv7 event IDs, and automatic retry of transient SQL lock/deadlock errors across SQLite, PostgreSQL, and MySQL / MariaDB via `laravel::db`.
-- **Three Projection Modes (`TypedProjector` & `RawProjector`)** —
+- **Append-Only Event Store (`EventStore`)** — optimistic concurrency control (`ExpectedVersion`), command-level idempotency keys (`idempotency_key(...)`), monotonic global `Sequence` numbers, stream-local `Version`s, UUIDv7 event IDs, and automatic retry of transient SQL lock/deadlock errors across SQLite, PostgreSQL, and MySQL / MariaDB via `laravel::db`.
+- **Four Projection Modes (`TypedProjector` & `RawProjector`)** —
   - `ProjectionMode::Transactional`: runs inside the **same database transaction** as the event append for atomic read-your-writes consistency.
   - `ProjectionMode::Sync`: runs in-process immediately after commit.
   - `ProjectionMode::Queued`: dispatches lightweight sequence-ID jobs onto Laravel's queue workers with idempotent checkpoint deduplication.
+  - `ProjectionMode::CatchUp`: transactional outbox mode — zero work in the request path, tailed in strict global sequence order by `event-sourcing:work` or Laravel `Ticks` (with optional `--include-queued` outbox healing and distributed `laravel::cache::lock` coordination).
+- **Durable Workflow Sagas (`laravel::workflow`)** — bridge committed domain events directly to `start_workflow`, `resume_workflow`, and `cancel_workflow` reactors (surviving deploys, multi-day sleeps, and wait tokens, and **never** firing during replays).
 - **Reactors & Sagas (`TypedReactor` & `RawReactor`)** — external side effects (emails, webhooks, notifications, follow-up commands) run strictly post-commit and **never during replays**, with built-in correlation & causation chaining via `EventMetadata::caused_by`.
 - **Schema Upcasting (`Upcaster`, `UpcasterFn`, `UpcasterChain`)** — fixed-point multi-hop payload migrations (`v1 -> v2 -> v3`) and event renames without rewriting immutable history.
 - **Snapshots (`SnapshotPolicy`, `SnapshotStore`)** — automatic interval snapshotting (`SnapshotPolicy::every(50)`) with `Aggregate::SNAPSHOT_VERSION` invalidation and safe fallback to full replay.
 - **Time-Travel & Bounded-Memory Replay** — reconstruct state at any version (`load_at_version`) or timestamp (`load_at_time`), and replay/catch-up projectors in bounded chunks (`engine.replay()`).
-- **First-Class Laravel Integration** — drop-in `EventSourcingServiceProvider`, `#[derive(Section)]` `EventSourcingConfig`, `tables!()` migration macro, `Inject<Repository<A>>` DI bindings, automatic `laravel::context` metadata capture, Laravel event bus bridging, controllable test clock support, OpenTelemetry-ready `tracing` spans, and 5 `event-sourcing:*` Artisan CLI commands.
+- **First-Class Laravel Integration** — drop-in `EventSourcingServiceProvider`, `#[derive(Section)]` `EventSourcingConfig`, `tables!()` migration macro, `Inject<Repository<A>>` DI bindings, automatic `laravel::context` metadata capture, Laravel event bus bridging, controllable test clock support, OpenTelemetry-ready `tracing` spans, and 6 `event-sourcing:*` Artisan CLI commands.
 - **Given-When-Then Testing DSL (`Scenario<A>` & `TestHarness`)** — zero-boilerplate synchronous aggregate specs plus an in-memory async integration harness.
 
 ## Installation
@@ -279,6 +281,7 @@ async fn deposit(
 ) -> laravel::Result<Json<serde_json::Value>> {
     let committed = accounts
         .execute_with(&account_id, AccountCommand::Deposit { amount: 500 })
+        .idempotency_key("stripe:evt_123") // safe against duplicate retries!
         .metadata(EventMetadata::new().with_actor("user-42"))
         .retry_on_conflict(3)
         .await
@@ -287,6 +290,7 @@ async fn deposit(
     Ok(Json(serde_json::json!({
         "account_id": committed.aggregate_id,
         "version": committed.version.as_u64(),
+        "deduplicated": committed.deduplicated,
     })))
 }
 ```
@@ -298,6 +302,46 @@ let mut root = accounts.load("acc-1").await?;
 root.execute(AccountCommand::Open { owner: "Nikita".into() }).map_err(Error::domain)?;
 root.execute(AccountCommand::Deposit { amount: 1_000 }).map_err(Error::domain)?;
 accounts.save(&mut root).await?;
+```
+
+## Durable Sagas on `laravel::workflow`
+
+Bridge committed domain events directly to Laravel Rust's durable `#[workflow]` engine — start workflows on initial events, resume wait tokens on subsequent events, and cancel on compensating events (never firing during replays):
+
+```rust
+EventSourcingServiceProvider::new()
+    .aggregate::<Order>()
+    .start_workflow::<Order, FulfillOrderWorkflow, _, _>("start_fulfillment", |env| {
+        match &env.event {
+            OrderEvent::Placed { .. } => Some(
+                FulfillOrderWorkflow { order_id: env.aggregate_id.clone() }
+                    .start()
+                    .unique(format!("order.fulfill.{}", env.aggregate_id)),
+            ),
+            _ => None,
+        }
+    })
+    .resume_workflow::<Order, PaymentPayload, _>("resume_on_payment", |env| {
+        match &env.event {
+            OrderEvent::PaymentCaptured { charge_id } => Some((
+                format!("order:{}:payment", env.aggregate_id),
+                PaymentPayload { charge_id: charge_id.clone() },
+            )),
+            _ => None,
+        }
+    })
+```
+
+## Transactional Outbox Catch-Up (`event-sourcing:work`)
+
+Register projectors with `.catch_up_projector(...)` to keep live writes fast while tailing `stored_events` in strict global sequence order — either via a dedicated worker (`laravel event-sourcing:work`) or automatically inside your server/queue processes via Laravel ticks (`.with_catch_up_ticks(Duration::from_millis(500))`):
+
+```bash
+# Run continuously with graceful Ctrl+C / SIGTERM shutdown
+laravel event-sourcing:work --batch 250 --poll-ms 500
+
+# Drain once and also heal any lagging queued projectors (cron / CI / serverless)
+laravel event-sourcing:work --once --include-queued --json
 ```
 
 ## Schema Upcasting
@@ -388,6 +432,7 @@ Registered automatically by `EventSourcingServiceProvider`:
 | `event-sourcing:list [--stream ID] [--aggregate-type TYPE] [--event-type TYPE] [--after N] [--limit N] [--payload] [--json]` | Inspect stored events in global sequence order |
 | `event-sourcing:reset [--projector NAME \| --all] [--clear-read-model]` | Reset projector checkpoint(s) and optionally clear read models |
 | `event-sourcing:snapshots [--stream ID] [--prune --keep N \| --delete]` | Inspect, prune, or delete aggregate snapshots |
+| `event-sourcing:work [--projector NAME] [--include-queued] [--retry-failed] [--batch N] [--poll-ms N] [--once] [--json]` | Run the strictly ordered transactional-outbox catch-up worker |
 
 ## Configuration (`EventSourcingConfig`)
 
@@ -398,6 +443,7 @@ Registered automatically by `EventSourcingServiceProvider`:
 | `EVENT_SOURCING_EVENTS_TABLE` | `stored_events` | Append-only events table name |
 | `EVENT_SOURCING_SNAPSHOTS_TABLE` | `event_sourcing_snapshots` | Aggregate snapshots table name |
 | `EVENT_SOURCING_CHECKPOINTS_TABLE` | `event_sourcing_checkpoints` | Projector checkpoints table name |
+| `EVENT_SOURCING_IDEMPOTENCY_TABLE` | `event_sourcing_idempotency` | Command idempotency keys table name |
 | `EVENT_SOURCING_SNAPSHOT_EVERY` | `0` | Default auto-snapshot interval (`0` = disabled) |
 | `EVENT_SOURCING_REPLAY_CHUNK_SIZE` | `500` | Default replay page size |
 | `EVENT_SOURCING_QUEUE` | *(default queue)* | Default queue for queued projectors & reactors |

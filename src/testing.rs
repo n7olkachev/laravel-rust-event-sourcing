@@ -515,6 +515,13 @@ impl TestHarnessBuilder {
         self
     }
 
+    /// Registers a [`TypedProjector`] in [`ProjectionMode::CatchUp`].
+    #[must_use]
+    pub fn catch_up_projector<P: TypedProjector>(mut self, projector: P) -> Self {
+        self.engine_builder = self.engine_builder.catch_up_projector(projector);
+        self
+    }
+
     /// Registers a [`RawProjector`].
     #[must_use]
     pub fn raw_projector<P: RawProjector>(mut self, projector: P) -> Self {

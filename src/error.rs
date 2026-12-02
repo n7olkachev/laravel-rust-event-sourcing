@@ -24,6 +24,19 @@ pub enum Error {
         actual: Version,
     },
 
+    /// An idempotency key was already committed on a different stream.
+    #[error(
+        "idempotency key `{key}` was already committed on stream `{existing_stream}`, cannot reuse on `{requested_stream}`"
+    )]
+    IdempotencyConflict {
+        /// The conflicting idempotency key.
+        key: String,
+        /// Stream on which the key was originally committed.
+        existing_stream: StreamId,
+        /// Stream on which reuse was attempted.
+        requested_stream: StreamId,
+    },
+
     /// A command was rejected by an aggregate's business invariants.
     #[error("{0}")]
     Domain(#[source] Box<dyn std::error::Error + Send + Sync>),
@@ -151,6 +164,12 @@ impl Error {
         matches!(self, Self::ConcurrencyConflict { .. })
     }
 
+    /// Returns `true` if this error is a cross-stream [`Error::IdempotencyConflict`].
+    #[must_use]
+    pub const fn is_idempotency_conflict(&self) -> bool {
+        matches!(self, Self::IdempotencyConflict { .. })
+    }
+
     /// Returns `true` if this error is an aggregate [`Error::Domain`] rejection.
     #[must_use]
     pub const fn is_domain(&self) -> bool {
@@ -168,13 +187,13 @@ impl Error {
 
     /// Converts this error into a [`laravel::Error`] with sensible HTTP status codes:
     ///
-    /// - [`Error::ConcurrencyConflict`] -> `409 Conflict`
+    /// - [`Error::ConcurrencyConflict`] / [`Error::IdempotencyConflict`] -> `409 Conflict`
     /// - [`Error::Domain`] -> `422 Unprocessable Entity`
     /// - [`Error::UnknownProjector`] / [`Error::UnknownReactor`] -> `404 Not Found`
     /// - All other variants -> `500 Internal Server Error`
     pub fn into_http_error(self) -> laravel::Error {
         let status = match &self {
-            Self::ConcurrencyConflict { .. } => 409,
+            Self::ConcurrencyConflict { .. } | Self::IdempotencyConflict { .. } => 409,
             Self::Domain(_) => 422,
             Self::UnknownProjector(_) | Self::UnknownReactor(_) => 404,
             _ => 500,
