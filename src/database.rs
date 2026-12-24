@@ -8,8 +8,8 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use jiff::Timestamp;
 use laravel::db::{
-    AnyConnection, AnyTransaction, Builder, DatabaseManager, FromRow, col, is_unique_violation,
-    values,
+    Builder, Connection, DatabaseManager, ErrorKind, FromRow, Transaction, col,
+    is_unique_violation, values,
 };
 use uuid::Uuid;
 
@@ -106,7 +106,7 @@ pub(crate) fn validate_table_name(name: &str) -> Result<()> {
 /// # Errors
 ///
 /// Returns any error produced by the database schema builder.
-pub async fn create_tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn create_tables(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     create_tables_with_names(tx, &TableNames::default()).await
 }
 
@@ -121,7 +121,7 @@ fn unqualified_name(table: &str) -> &str {
 ///
 /// Returns an error if table names are invalid or if DDL execution fails.
 pub async fn create_tables_with_names(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     tables: &TableNames,
 ) -> laravel::Result<()> {
     tables.validate().map_err(laravel::Error::from)?;
@@ -201,7 +201,7 @@ pub async fn create_tables_with_names(
 /// # Errors
 ///
 /// Returns any schema error from the database.
-pub async fn create_idempotency_table(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn create_idempotency_table(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     create_idempotency_table_named(tx, DEFAULT_IDEMPOTENCY_TABLE).await
 }
 
@@ -211,7 +211,7 @@ pub async fn create_idempotency_table(tx: &mut AnyTransaction<'_>) -> laravel::R
 ///
 /// Returns an error if `table_name` is invalid or DDL fails.
 pub async fn create_idempotency_table_named(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     table_name: &str,
 ) -> laravel::Result<()> {
     validate_table_name(table_name).map_err(laravel::Error::from)?;
@@ -229,11 +229,13 @@ pub async fn create_idempotency_table_named(
         .await
 }
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Returns the built-in package [`Migrations`](laravel::db::Migrations) containing the
 /// default event sourcing tables migration.
 #[must_use]
 pub fn package_migrations() -> laravel::db::Migrations {
-    laravel::db::migrations!("database/migrations")
+    migrations()
 }
 
 /// Returns `true` for database-level transient lock/deadlock/serialization errors that are
@@ -242,22 +244,22 @@ pub fn package_migrations() -> laravel::db::Migrations {
 /// - PostgreSQL `serialization_failure` (`40001`) and `deadlock_detected` (`40P01`)
 /// - MySQL / MariaDB deadlock (`1213`), lock wait timeout (`1205`), and record changed (`1020`)
 fn is_transient_lock_error(error: &laravel::Error) -> bool {
-    let Some(sqlx_err) = error.downcast_ref::<laravel::db::sqlx::Error>() else {
+    let Some(db_err) = error.downcast_ref::<laravel::db::DatabaseError>() else {
         return false;
     };
-    let Some(db_err) = sqlx_err.as_database_error() else {
+    let Some(server) = db_err.as_server_error() else {
         return false;
     };
     matches!(
-        db_err.code().as_deref(),
-        Some("5" | "6" | "40001" | "40P01" | "1213" | "1205" | "1020")
-    )
+        server.kind,
+        ErrorKind::Busy | ErrorKind::Locked | ErrorKind::Deadlock | ErrorKind::SerializationFailure
+    ) || matches!(server.mysql_errno, Some(1020 | 1205 | 1213))
 }
 
 /// Runs `work` inside a database transaction on `connection`, preserving exact [`Error`] variants
 /// if `work` fails and triggers a rollback, and returning whether this was a root transaction
 /// (`tx.level() == 1`) vs a nested savepoint.
-async fn run_preserved_transaction<T, F>(connection: &AnyConnection, work: F) -> (Result<T>, bool)
+async fn run_preserved_transaction<T, F>(connection: &Connection, work: F) -> (Result<T>, bool)
 where
     T: Send + 'static,
     F: std::future::Future<Output = Result<T>> + Send,
@@ -298,10 +300,7 @@ where
     (result, was_root)
 }
 
-fn resolve_connection(
-    database: &DatabaseManager,
-    connection: Option<&str>,
-) -> Result<AnyConnection> {
+fn resolve_connection(database: &DatabaseManager, connection: Option<&str>) -> Result<Connection> {
     let conn = match connection {
         Some(name) => database.connection(name),
         None => database.default_connection(),
@@ -424,7 +423,7 @@ impl DatabaseEventStore {
         Ok(self)
     }
 
-    fn connection(&self) -> Result<AnyConnection> {
+    fn connection(&self) -> Result<Connection> {
         resolve_connection(&self.database, self.connection.as_deref())
     }
 

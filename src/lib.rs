@@ -54,8 +54,8 @@
 //!
 //! ```toml
 //! [dependencies]
-//! laravel-rust = { version = "0.1", features = ["database-postgres"] }
-//! laravel-rust-event-sourcing = { version = "0.1", features = ["database"] }
+//! laravel-rust = { version = "0.5", features = ["database-postgres"] }
+//! laravel-rust-event-sourcing = { version = "0.2", features = ["database"] }
 //! ```
 //!
 //! Then either call `.with_migrations()` on [`EventSourcingServiceProvider`] or create a
@@ -181,12 +181,12 @@ pub mod prelude {
 #[macro_export]
 macro_rules! tables {
     () => {
-        pub async fn migrate(tx: &mut ::laravel::db::AnyTransaction<'_>) -> ::laravel::Result<()> {
+        pub async fn migrate(tx: &mut ::laravel::db::Transaction<'_>) -> ::laravel::Result<()> {
             $crate::database::create_tables(tx).await
         }
     };
     (events = $events:expr, snapshots = $snapshots:expr, checkpoints = $checkpoints:expr $(,)?) => {
-        pub async fn migrate(tx: &mut ::laravel::db::AnyTransaction<'_>) -> ::laravel::Result<()> {
+        pub async fn migrate(tx: &mut ::laravel::db::Transaction<'_>) -> ::laravel::Result<()> {
             let names = $crate::database::TableNames {
                 events: ($events).into(),
                 snapshots: ($snapshots).into(),
@@ -197,7 +197,7 @@ macro_rules! tables {
         }
     };
     (events = $events:expr, snapshots = $snapshots:expr, checkpoints = $checkpoints:expr, idempotency = $idempotency:expr $(,)?) => {
-        pub async fn migrate(tx: &mut ::laravel::db::AnyTransaction<'_>) -> ::laravel::Result<()> {
+        pub async fn migrate(tx: &mut ::laravel::db::Transaction<'_>) -> ::laravel::Result<()> {
             let names = $crate::database::TableNames {
                 events: ($events).into(),
                 snapshots: ($snapshots).into(),
